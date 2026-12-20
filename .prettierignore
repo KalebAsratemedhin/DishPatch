@@ -5,3 +5,6 @@ pnpm-lock.yaml
 **/prisma/migrations
 coverage
 frontend/next-env.d.ts
+
+# Minified Lottie animations (third-party assets)
+frontend/public/lottie/*.json

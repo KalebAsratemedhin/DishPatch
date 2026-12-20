@@ -1,6 +1,9 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SystemStatus } from '@/components/system-status';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+
+export const metadata: Metadata = { title: 'System status' };
 
 const areas = [
   {
@@ -17,11 +20,11 @@ const areas = [
   { href: '/sign-in', title: 'Sign in', description: 'Accounts arrive in Phase 1.' },
 ];
 
-export default function HomePage() {
+export default function StatusPage() {
   return (
     <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-12">
-      <h1 className="text-3xl font-semibold tracking-tight">Dishpatch</h1>
-      <p className="mt-2 text-muted-foreground">From kitchen to doorstep, handled.</p>
+      <h1 className="text-3xl font-semibold tracking-tight">System status</h1>
+      <p className="mt-2 text-muted-foreground">Developer hub: app areas and API connectivity.</p>
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2">
         {areas.map((area) => (

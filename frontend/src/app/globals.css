@@ -128,3 +128,53 @@
     @apply font-sans;
   }
 }
+
+/* ---------- Dishpatch brand (landing page) ---------- */
+@theme {
+  --color-cream: #fff7ec;
+  --color-cream-deep: #fbe9d2;
+  --color-crust: #edd5b5;
+  --color-espresso: #2b1b14;
+  --color-espresso-soft: #5c463a;
+  --color-tomato: #f2542d;
+  --color-tomato-deep: #d43d19;
+  --color-saffron: #f6b33c;
+  --color-basil: #2f8f5b;
+
+  --animate-ride: ride 11s linear infinite;
+  --animate-bob: bob 0.5s ease-in-out infinite alternate;
+  --animate-wheel: spin 0.45s linear infinite;
+
+  @keyframes ride {
+    from {
+      transform: translateX(-180px);
+    }
+    to {
+      transform: translateX(calc(100vw + 40px));
+    }
+  }
+  @keyframes bob {
+    from {
+      transform: translateY(0);
+    }
+    to {
+      transform: translateY(-1.5px);
+    }
+  }
+}
+
+@theme inline {
+  --font-display: var(--font-fraunces);
+}
+
+/* Transform SVG parts around their own box (scale, rotate in place). */
+@utility svg-center {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}

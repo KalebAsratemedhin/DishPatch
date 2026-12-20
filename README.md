@@ -210,12 +210,13 @@ pnpm dev            # start the gateway, all services and the frontend in watch 
 
 | App                                                | Local URL                    |
 | -------------------------------------------------- | ---------------------------- |
-| Frontend                                           | http://localhost:3000        |
+| Frontend (landing page)                            | http://localhost:3000        |
+| Frontend system status                             | http://localhost:3000/status |
 | API gateway                                        | http://localhost:4000        |
 | identity / merchant / order / logistics / insights | http://localhost:4001 … 4005 |
 | RabbitMQ management (guest / guest)                | http://localhost:15672       |
 
-The home page shows whether the frontend can reach the gateway. Backend services only accept requests that come through the gateway (or carry the internal token).
+`/status` shows whether the frontend can reach the gateway. Backend services only accept requests that come through the gateway (or carry the internal token).
 
 ### Check the event pipeline
 
