@@ -10,9 +10,9 @@ const HEADLINE = ['From', 'kitchen', 'to', 'doorstep,'];
 
 export function Hero() {
   return (
-    <section className="relative overflow-hidden pt-32 pb-20 md:pt-40 md:pb-28">
-      <div className="mx-auto grid max-w-6xl items-center gap-14 px-5 lg:grid-cols-[1.05fr_1fr]">
-        <div>
+    <section className="relative flex min-h-svh items-center overflow-hidden pt-32 pb-20 md:pt-36 md:pb-24">
+      <div className="mx-auto grid w-full max-w-6xl items-center gap-14 px-5 lg:grid-cols-[1.05fr_1fr]">
+        <div data-hero-text>
           <h1 className="font-display text-5xl leading-[1.02] font-semibold tracking-tight text-espresso sm:text-6xl lg:text-7xl">
             {HEADLINE.map((word, index) => (
               <motion.span

@@ -48,11 +48,14 @@ export function LottieSvg({
   className,
   speed = 1,
   stillFrame = 0,
+  paused = false,
 }: {
   src: string;
   className?: string;
   speed?: number;
   stillFrame?: number;
+  /** Holds the current frame, e.g. a parked scooter whose wheels should not turn. */
+  paused?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const animation = useLottie(ref, src, true);
@@ -63,9 +66,9 @@ export function LottieSvg({
     if (!animation) return;
     animation.setSpeed(speed);
     if (reduceMotion) animation.goToAndStop(stillFrame, true);
-    else if (inView) animation.play();
+    else if (inView && !paused) animation.play();
     else animation.pause();
-  }, [animation, inView, reduceMotion, speed, stillFrame]);
+  }, [animation, inView, reduceMotion, speed, stillFrame, paused]);
 
   return <div ref={ref} aria-hidden="true" className={cn('[&>svg]:block', className)} />;
 }

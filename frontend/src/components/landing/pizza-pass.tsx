@@ -1,7 +1,7 @@
 'use client';
 
 import type { AnimationItem } from 'lottie-web';
-import { AnimatePresence, motion, useInView, useReducedMotion } from 'motion/react';
+import { animate, AnimatePresence, motion, useInView, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { LottieSvg, useLottie } from './lottie-svg';
 
@@ -34,11 +34,111 @@ function play(item: AnimationItem, segment: readonly [number, number]) {
   });
 }
 
-type Layer = 'making' | 'scooter';
+/** Where the rider is drawn inside `scooter.json`, as fractions of the square. */
+const RIDER = { left: 0.42, right: 0.86, top: 0.284, bottom: 0.702 } as const;
+/** How small the courier starts on the road below the text (further away). */
+const ROAD_SCALE = 0.72;
+/** The rider layer's inset inside the stage (`inset-[8%]`). */
+const RIDER_INSET = 0.08;
+
+/** Translations of the rider layer (px) for each point of its route. */
+interface Route {
+  /** Just off the hero's left edge. */
+  enterX: number;
+  /** Parked at the lower left, waiting for the pizza. */
+  parkX: number;
+  parkY: number;
+  /** Where the road under the hero text ends and it turns up to the pizza (side-by-side layout). */
+  turnX: number | null;
+  /** Just off the hero's right edge. */
+  leaveX: number;
+}
+
+/**
+ * Measures the route from the stage, which never moves: the rider itself may still carry the
+ * last loop's transform (a reset only lands on the next frame), which would skew every distance.
+ */
+function measureRoute(rider: HTMLElement): Route | null {
+  const section = rider.closest('section');
+  const stage = rider.parentElement;
+  if (!section || !stage) return null;
+  const bounds = section.getBoundingClientRect();
+  const area = stage.getBoundingClientRect();
+  const box = {
+    left: area.left + RIDER_INSET * area.width,
+    top: area.top + RIDER_INSET * area.height,
+    width: (1 - 2 * RIDER_INSET) * area.width,
+    height: (1 - 2 * RIDER_INSET) * area.height,
+  };
+  const width = (RIDER.right - RIDER.left) * box.width;
+  const height = (RIDER.bottom - RIDER.top) * box.height;
+  const centre = box.left + ((RIDER.left + RIDER.right) / 2) * box.width;
+  const bottom = box.top + RIDER.bottom * box.height;
+  const small = (ROAD_SCALE * width) / 2;
+  const enterX = bounds.left - (centre + small);
+  const leaveX = bounds.right - (centre - width / 2);
+
+  const text = section.querySelector('[data-hero-text]')?.getBoundingClientRect();
+  if (text && text.right < box.left + RIDER.left * box.width) {
+    // Side by side: parked on the road under the hero text, below its left edge.
+    const roadBottom = Math.min(text.bottom + 24 + ROAD_SCALE * height, bounds.bottom - 12);
+    return {
+      enterX,
+      parkX: text.left - (centre - small),
+      parkY: roadBottom - bottom,
+      turnX: text.right - centre,
+      leaveX,
+    };
+  }
+  // Stacked: parked at the lower left of the stage.
+  return {
+    enterX,
+    parkX: Math.max(bounds.left + 12, area.left) - (centre - small),
+    parkY: area.bottom - 0.03 * area.height - bottom,
+    turnX: null,
+    leaveX,
+  };
+}
+
+/** The next courier rides in from the left edge and parks. */
+async function rideToPark(rider: HTMLElement, route: Route) {
+  await animate(
+    rider,
+    { opacity: 1, x: route.enterX, y: route.parkY, scale: ROAD_SCALE },
+    { duration: 0 },
+  );
+  await animate(rider, { x: [route.enterX, route.parkX] }, { duration: 1.8, ease: 'easeOut' });
+}
+
+/** From the parking spot to the pizza: along the road, then a curve up (x eases out, y in). */
+async function rideToPizza(rider: HTMLElement, route: Route) {
+  const { parkX, parkY, turnX } = route;
+  if (turnX === null || turnX <= parkX) {
+    await animate(
+      rider,
+      { x: [parkX, 0], y: [parkY, 0], scale: [ROAD_SCALE, 1] },
+      { duration: 2, ease: 'easeInOut' },
+    );
+    return;
+  }
+  const times = [0, 0.55, 1];
+  await animate(
+    rider,
+    { x: [parkX, turnX, 0], y: [parkY, parkY, 0], scale: [ROAD_SCALE, ROAD_SCALE, 1] },
+    {
+      x: { duration: 3.2, times, ease: ['easeIn', 'easeOut'] },
+      y: { duration: 3.2, times, ease: ['linear', 'easeIn'] },
+      scale: { duration: 3.2, times, ease: ['linear', 'easeInOut'] },
+    },
+  );
+}
+
+type Layer = 'making' | 'collected';
 
 /** The hero piece: a pizza is made, boxed, labelled and handed to a courier, on a loop. */
 export function PizzaPass() {
   const makingRef = useRef<HTMLDivElement>(null);
+  const riderRef = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const making = useLottie(makingRef, '/lottie/pizza-making.json', false);
   const inView = useInView(stage, { margin: '100px 0px' });
@@ -47,7 +147,8 @@ export function PizzaPass() {
   const [step, setStep] = useState(0);
   const [layer, setLayer] = useState<Layer>('making');
   const [labelled, setLabelled] = useState(false);
-  const [ride, setRide] = useState(0);
+  // The courier's wheels only turn while it is moving.
+  const [parked, setParked] = useState(true);
 
   useEffect(() => {
     inViewRef.current = inView;
@@ -80,20 +181,45 @@ export function PizzaPass() {
         setLabelled(false);
         setLayer('making');
         setStep(0);
+        const rider = riderRef.current;
+        const route = rider && measureRoute(rider);
+        if (!rider || !route) return;
+
+        // A courier rides in and waits at the lower left while the pizza is made.
+        setParked(false);
+        const parking = rideToPark(rider, route).then(() => setParked(true));
         await play(making, [0, MAKING.end]);
+        await parking;
         if (!alive) return;
         setLabelled(true);
-        await wait(1600);
+        await wait(1200);
         if (!alive) return;
 
-        setRide((r) => r + 1);
-        setLayer('scooter');
+        // Packed: it goes to the pizza, collects the box, and rides off the right edge.
+        setParked(false);
+        await rideToPizza(rider, route);
+        if (!alive) return;
+        // The label leaves with the box, so no trace of it lingers into the next loop.
+        setLabelled(false);
+        setLayer('collected');
         setStep(3);
-        await wait(3300);
+        await wait(700);
+        if (!alive) return;
+        // Fades only as it reaches the edge.
+        await animate(
+          rider,
+          { x: [0, route.leaveX], opacity: [1, 1, 0] },
+          {
+            x: { duration: 2.6, ease: 'easeIn' },
+            opacity: { duration: 2.6, times: [0, 0.9, 1], ease: 'linear' },
+          },
+        );
+        await wait(400);
       }
     })();
     return () => {
       alive = false;
+      if (riderRef.current) void animate(riderRef.current, { opacity: 0 }, { duration: 0 });
       making.removeEventListener('enterFrame', onFrame);
     };
   }, [making, reduceMotion]);
@@ -124,8 +250,8 @@ export function PizzaPass() {
           initial={false}
           animate={{
             opacity: layer === 'making' ? 1 : 0,
-            scale: layer === 'making' ? 1 : 0.6,
-            x: layer === 'making' ? '0%' : '30%',
+            scale: layer === 'making' ? 1 : 0.7,
+            x: layer === 'making' ? '0%' : '12%',
           }}
           transition={fade}
         >
@@ -145,21 +271,19 @@ export function PizzaPass() {
           </motion.div>
         </motion.div>
 
-        {/* The courier rides in to collect it */}
-        <AnimatePresence>
-          {layer === 'scooter' && (
-            <motion.div
-              key={ride}
-              className="absolute inset-[8%]"
-              initial={{ x: '-80%', opacity: 0 }}
-              animate={{ x: ['-80%', '0%', '0%', '110%'], opacity: [0, 1, 1, 1] }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 3.4, times: [0, 0.35, 0.65, 1], ease: 'easeInOut' }}
-            >
-              <LottieSvg src="/lottie/scooter.json" className="size-full" />
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {/* The courier, moved along its route; it rides beyond the stage, clipped by the hero */}
+        {!reduceMotion && (
+          <div
+            ref={riderRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-[8%] z-10 opacity-0"
+            style={{
+              transformOrigin: `${((RIDER.left + RIDER.right) / 2) * 100}% ${RIDER.bottom * 100}%`,
+            }}
+          >
+            <LottieSvg src="/lottie/scooter.json" className="size-full" paused={parked} />
+          </div>
+        )}
       </div>
 
       <figcaption
