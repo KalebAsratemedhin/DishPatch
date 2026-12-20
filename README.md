@@ -17,18 +17,18 @@ Dishpatch is a SaaS delivery and order management platform for restaurants, from
 
 ## Tech stack
 
-| Layer | Technology |
-|---|---|
-| Frontend | Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui, Redux Toolkit + RTK Query |
-| Backend | Node.js, TypeScript, Express, microservices behind an API gateway |
-| Data | PostgreSQL on Neon (one database per service), Prisma ORM |
-| Messaging | RabbitMQ on CloudAMQP (topic exchange for domain events, outbox pattern, DLQs) |
-| Caching & realtime | Redis, hosted free plan (cache, rate limiting, locks, GEO for courier positions, Socket.IO adapter) |
-| Maps | Public OpenStreetMap services: Leaflet + OSM tiles, Nominatim (geocoding), OSRM (routing/ETAs); nothing self-hosted |
-| Email | Brevo (transactional email; no SMS for now) |
-| Payments | Stripe |
-| Tooling | pnpm workspaces, Turborepo, Docker Compose |
-| CI/CD | GitHub Actions → GitHub Container Registry → Render |
+| Layer              | Technology                                                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Frontend           | Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui, Redux Toolkit + RTK Query                                |
+| Backend            | Node.js, TypeScript, Express, microservices behind an API gateway                                                   |
+| Data               | PostgreSQL on Neon (one database per service), Prisma ORM                                                           |
+| Messaging          | RabbitMQ on CloudAMQP (topic exchange for domain events, outbox pattern, DLQs)                                      |
+| Caching & realtime | Redis, hosted free plan (cache, rate limiting, locks, GEO for courier positions, Socket.IO adapter)                 |
+| Maps               | Public OpenStreetMap services: Leaflet + OSM tiles, Nominatim (geocoding), OSRM (routing/ETAs); nothing self-hosted |
+| Email              | Brevo (transactional email; no SMS for now)                                                                         |
+| Payments           | Stripe                                                                                                              |
+| Tooling            | pnpm workspaces, Turborepo, Docker Compose                                                                          |
+| CI/CD              | GitHub Actions → GitHub Container Registry → Render                                                                 |
 
 ## Architecture
 
@@ -86,14 +86,14 @@ flowchart TB
   services -->|"API calls"| external
 ```
 
-| Service | Responsibility |
-|---|---|
-| `api-gateway` | Entry point: auth check, RBAC, rate limiting, routing, WebSocket proxy |
-| `identity-service` | Users, auth (JWT + refresh tokens), roles, API keys |
-| `merchant-service` | Organizations, branches, service hours and delivery zones; menus and availability; subscriptions, invoices and Stripe payments |
-| `order-service` | Multi-channel order intake and order lifecycle |
-| `logistics-service` | Courier onboarding and shifts; dispatch and ETAs; live courier tracking |
-| `insights-service` | Email (Brevo) and in-app notifications; reporting and analytics |
+| Service             | Responsibility                                                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `api-gateway`       | Entry point: auth check, RBAC, rate limiting, routing, WebSocket proxy                                                         |
+| `identity-service`  | Users, auth (JWT + refresh tokens), roles, API keys                                                                            |
+| `merchant-service`  | Organizations, branches, service hours and delivery zones; menus and availability; subscriptions, invoices and Stripe payments |
+| `order-service`     | Multi-channel order intake and order lifecycle                                                                                 |
+| `logistics-service` | Courier onboarding and shifts; dispatch and ETAs; live courier tracking                                                        |
+| `insights-service`  | Email (Brevo) and in-app notifications; reporting and analytics                                                                |
 
 Services own their own data and talk to each other through internal HTTP for queries and RabbitMQ events for everything else. Services that combine several areas keep each one as a separate module with its own database schema, so a module can be split into its own service later if needed.
 
@@ -161,48 +161,94 @@ sequenceDiagram
 
 ```
 dishpatch/
-├── frontend/            # Next.js web app (merchant, ops, courier pages, customer tracking)
+├── frontend/                 # Next.js web app (merchant, ops, courier pages, customer tracking)
 ├── backend/
-│   ├── services/        # one folder per microservice (each with its own Prisma schema)
-│   └── packages/        # shared libraries (not deployed on their own): contracts, common, messaging, cache
-├── infra/               # docker-compose for local Postgres, Redis and RabbitMQ
-└── .github/             # CI and deploy workflows
+│   ├── services/             # api-gateway + one folder per microservice (each with its own Prisma schema)
+│   ├── packages/             # shared libraries (not deployed on their own)
+│   │   ├── contracts/        #   event envelope + event definitions, shared header names
+│   │   ├── common/           #   config, logging, errors, Express app bootstrap, graceful shutdown
+│   │   ├── messaging/        #   RabbitMQ bus (confirms, retry, dead-letter), outbox relay, idempotency
+│   │   ├── cache/            #   Redis client, read-through cache, locks, rate limiting
+│   │   └── tsconfig/ eslint-config/
+│   └── templates/service/    # template used by `pnpm new:service`
+├── infra/                    # docker-compose for local Postgres, Redis and RabbitMQ
+├── scripts/                  # setup-env, new-service
+└── .github/                  # CI and deploy workflows
+```
+
+Each backend service follows the same layout:
+
+```
+src/
+├── main.ts          # wiring: config, DB, Redis, RabbitMQ, outbox relay, HTTP server
+├── app.ts           # Express app (routes mounted here)
+├── config.ts        # environment variables, validated at startup
+├── consumers/       # RabbitMQ event consumers
+├── infra/           # Prisma client, outbox helpers
+├── modules/         # business modules (one folder each)
+└── routes/
+prisma/              # schema.prisma + migrations
 ```
 
 ## Getting started
 
-> The project is in early setup. These steps describe the intended workflow and will be filled in during Phase 0.
-
 ### Prerequisites
 
-- Node.js 20+
-- pnpm 9+
-- Docker and Docker Compose
+- Node.js 24 (see `.nvmrc`)
+- pnpm 10, via Corepack: `corepack enable`
+- Docker (for local Postgres, Redis and RabbitMQ)
 
 ### Run locally
 
 ```bash
-# 1. Install dependencies
-pnpm install
-
-# 2. Start Postgres, RabbitMQ and Redis
-docker compose -f infra/docker-compose.yml up -d
-
-# 3. Copy environment files for each service
-#    (each service has a .env.example)
-
-# 4. Run database migrations for all services
-pnpm db:migrate
-
-# 5. Start all services and the frontend
-pnpm dev
+pnpm install        # install all workspaces
+pnpm infra:up       # start Postgres, Redis and RabbitMQ (creates one database per service)
+pnpm setup:env      # copy each app's .env.example to .env
+pnpm db:migrate     # apply migrations for every service
+pnpm dev            # start the gateway, all services and the frontend in watch mode
 ```
 
-| Tool | Local URL |
-|---|---|
-| Frontend | http://localhost:3000 |
-| API Gateway | http://localhost:4000 |
-| RabbitMQ management | http://localhost:15672 |
+| App                                                | Local URL                    |
+| -------------------------------------------------- | ---------------------------- |
+| Frontend                                           | http://localhost:3000        |
+| API gateway                                        | http://localhost:4000        |
+| identity / merchant / order / logistics / insights | http://localhost:4001 … 4005 |
+| RabbitMQ management (guest / guest)                | http://localhost:15672       |
+
+The home page shows whether the frontend can reach the gateway. Backend services only accept requests that come through the gateway (or carry the internal token).
+
+### Check the event pipeline
+
+In development every service has a `POST /dev/ping` route that publishes a `system.ping` event through the outbox. `insights-service` consumes every event and logs it:
+
+```bash
+curl -X POST http://localhost:4000/api/order/dev/ping \
+  -H 'content-type: application/json' -d '{"message":"hello"}'
+# insights-service logs: Event received {"type":"system.ping","producer":"order-service",...}
+```
+
+### Common commands
+
+| Command                                                                  | What it does                                                                                                                        |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                                                               | Run everything in watch mode                                                                                                        |
+| `pnpm build`                                                             | Build all packages, services and the frontend                                                                                       |
+| `pnpm lint` / `pnpm typecheck` / `pnpm format`                           | Code checks and formatting                                                                                                          |
+| `pnpm test`                                                              | Unit tests. Integration tests (RabbitMQ, Redis, Postgres) run when `DATABASE_URL`, `REDIS_URL` and `RABBITMQ_URL` are set, as in CI |
+| `pnpm --filter @dishpatch/<name>-service db:migrate:dev --name <change>` | Create a migration after editing a service's `schema.prisma`                                                                        |
+| `pnpm new:service <name> --port <port>`                                  | Create a new backend service from the template                                                                                      |
+| `pnpm infra:down`                                                        | Stop the local infrastructure                                                                                                       |
+
+To run integration tests locally against `pnpm infra:up`:
+
+```bash
+DATABASE_URL=postgresql://dishpatch:dishpatch@localhost:5432/dishpatch \
+REDIS_URL=redis://localhost:6379 RABBITMQ_URL=amqp://guest:guest@localhost:5672 pnpm test
+```
+
+### Environment variables
+
+Every backend service needs `INTERNAL_API_TOKEN` (the same value everywhere, including the gateway), `DATABASE_URL`, `DIRECT_URL`, `REDIS_URL` and `RABBITMQ_URL`. The gateway also needs each service's URL (`IDENTITY_SERVICE_URL`, …) and `CORS_ORIGINS`. The frontend needs `API_URL`, which it reads at runtime, so one image works in every environment. See each app's `.env.example`.
 
 ## CI/CD and deployment
 
@@ -247,10 +293,10 @@ flowchart TB
 
 Workflows live in `.github/workflows/`:
 
-| Workflow | Trigger | What it does |
-|---|---|---|
-| `ci.yml` | Pull requests (and called by deploy) | Installs with pnpm, generates Prisma clients, runs lint, typecheck, tests and build through Turborepo, with Postgres, Redis and RabbitMQ as job services. Skips itself until the pnpm workspace exists. |
-| `deploy.yml` | Push to `main`, or manual run | Runs CI, then finds which services changed (`.github/scripts/changed-services.sh`), builds a Docker image for each, pushes it to GHCR as `ghcr.io/<owner>/dishpatch-<service>:<sha>` and `:latest`, and triggers that service's Render deploy hook with the new image. |
+| Workflow     | Trigger                              | What it does                                                                                                                                                                                                                                                           |
+| ------------ | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ci.yml`     | Pull requests (and called by deploy) | Installs with pnpm, generates Prisma clients, runs lint, typecheck, tests and build through Turborepo, with Postgres, Redis and RabbitMQ as job services. Skips itself until the pnpm workspace exists.                                                                |
+| `deploy.yml` | Push to `main`, or manual run        | Runs CI, then finds which services changed (`.github/scripts/changed-services.sh`), builds a Docker image for each, pushes it to GHCR as `ghcr.io/<owner>/dishpatch-<service>:<sha>` and `:latest`, and triggers that service's Render deploy hook with the new image. |
 
 Change detection: a change inside `backend/services/<name>/` or `frontend/` rebuilds only that service. A change to `backend/packages/`, the lockfile or root workspace config rebuilds everything. A manual run can deploy `all` or a comma-separated list of services.
 
@@ -260,16 +306,16 @@ Every service is a Docker image built from the repo root (so it can include shar
 
 1. Create a **free web service** from an **existing image** (`ghcr.io/<owner>/dishpatch-<service>:latest`). Every service is a web service; backend services reject requests that don't carry the internal service token, so only the gateway and other services can use them.
 2. If the GHCR packages are private, add a registry credential in Render (GitHub username + a personal access token with `read:packages`).
-3. Set the service's environment variables in Render. No pre-deploy command is needed: migrations run when the container starts.
+3. Set the service's environment variables in Render (see each `.env.example`; set `NODE_ENV=production`). No pre-deploy command is needed: migrations run when the container starts.
 4. Copy the service's **deploy hook URL** into a GitHub repository secret named `RENDER_DEPLOY_HOOK_<SERVICE>`: the service name in upper case with `-` replaced by `_`, so the full set is `RENDER_DEPLOY_HOOK_API_GATEWAY`, `RENDER_DEPLOY_HOOK_IDENTITY_SERVICE`, `RENDER_DEPLOY_HOOK_MERCHANT_SERVICE`, `RENDER_DEPLOY_HOOK_ORDER_SERVICE`, `RENDER_DEPLOY_HOOK_LOGISTICS_SERVICE`, `RENDER_DEPLOY_HOOK_INSIGHTS_SERVICE` and `RENDER_DEPLOY_HOOK_FRONTEND`. If the secret is missing, the image is still pushed but that service isn't deployed.
 
 Only the application images run on Render. Data and messaging are hosted elsewhere on free plans:
 
-| Resource | Host | Environment variables |
-|---|---|---|
+| Resource   | Host                                        | Environment variables                                                                                |
+| ---------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | PostgreSQL | Neon: one project, one database per service | `DATABASE_URL` (pooled connection, for the app) and `DIRECT_URL` (direct connection, for migrations) |
-| Redis | Hosted Redis (free plan) | `REDIS_URL` (TLS, `rediss://`) |
-| RabbitMQ | CloudAMQP (free plan) | `RABBITMQ_URL` (AMQPS) |
+| Redis      | Hosted Redis (free plan)                    | `REDIS_URL` (TLS, `rediss://`)                                                                       |
+| RabbitMQ   | CloudAMQP (free plan)                       | `RABBITMQ_URL` (AMQPS)                                                                               |
 
 ## Roadmap
 

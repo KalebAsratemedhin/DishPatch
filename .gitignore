@@ -1,2 +1,30 @@
 Plan.md
 docs/
+
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+.next/
+out/
+*.tsbuildinfo
+.turbo/
+coverage/
+
+# generated Prisma clients
+**/src/generated/
+
+# env files (examples are committed)
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.log

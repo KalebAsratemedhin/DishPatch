@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+**/dist
+**/.next
+**/src/generated
+**/prisma/migrations
+coverage
+frontend/next-env.d.ts

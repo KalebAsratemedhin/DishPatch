@@ -1,0 +1,15 @@
+packages:
+  - frontend
+  - backend/packages/*
+  - backend/services/*
+
+# `pnpm deploy` (used by the Dockerfiles) needs workspace packages injected as real copies.
+injectWorkspacePackages: true
+
+# pnpm 10 blocks dependency install scripts unless they are listed here.
+onlyBuiltDependencies:
+  - '@prisma/engines'
+  - esbuild
+  - prisma
+  - sharp
+  - unrs-resolver

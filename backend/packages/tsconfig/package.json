@@ -1,0 +1,13 @@
+{
+  "name": "@dishpatch/tsconfig",
+  "version": "0.0.0",
+  "private": true,
+  "files": [
+    "*.json"
+  ],
+  "exports": {
+    "./base.json": "./base.json",
+    "./library.json": "./library.json",
+    "./service.json": "./service.json"
+  }
+}
