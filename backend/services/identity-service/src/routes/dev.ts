@@ -2,7 +2,7 @@ import { validateBody } from '@dishpatch/common';
 import { createEvent, systemPing } from '@dishpatch/contracts';
 import { Router } from 'express';
 import { z } from 'zod';
-import { SERVICE } from '../config.js';
+import { SERVICE } from '../service.js';
 import type { EventPublisher } from '../infra/events.js';
 
 /** Development-only routes for checking the event pipeline end to end. */

@@ -1,5 +1,5 @@
 import { createApp, type Logger, type ReadinessCheck } from '@dishpatch/common';
-import { SERVICE } from './config.js';
+import { SERVICE } from './service.js';
 import type { EventPublisher } from './infra/events.js';
 import { devRoutes } from './routes/dev.js';
 

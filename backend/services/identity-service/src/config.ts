@@ -1,7 +1,7 @@
 import { baseEnvSchema, loadConfig, loadDotEnv } from '@dishpatch/common';
 import { z } from 'zod';
 
-export const SERVICE = 'identity-service';
+export { SERVICE } from './service.js';
 
 loadDotEnv();
 
