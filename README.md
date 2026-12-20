@@ -1,0 +1,288 @@
+# Dishpatch
+
+**From kitchen to doorstep, handled.**
+
+Dishpatch is a SaaS delivery and order management platform for restaurants, from single cafés to multi-branch chains and large food-service operators. It brings order intake, kitchen coordination and last-mile delivery into one system, and supplies a managed fleet of couriers so restaurants don't need to run their own delivery team.
+
+## Features
+
+- **Unified order management:** orders from websites, apps, phone and partner channels on one live dashboard.
+- **Managed courier workforce:** Dishpatch recruits, vets, trains and schedules couriers.
+- **Intelligent dispatch:** automatic courier assignment based on proximity, workload, order readiness and traffic.
+- **Live tracking:** real-time delivery maps and automated customer email notifications with ETAs.
+- **Menu and availability control:** menus, pricing, prep times and service hours, with item availability changes applied immediately.
+- **Analytics:** order volume, delivery times, peak hours, ratings and revenue.
+- **Multi-location:** one account for one kitchen or hundreds of branches, with role-based access.
+- **Transparent billing:** subscription tier plus per-delivery fees, itemized.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui, Redux Toolkit + RTK Query |
+| Backend | Node.js, TypeScript, Express, microservices behind an API gateway |
+| Data | PostgreSQL on Neon (one database per service), Prisma ORM |
+| Messaging | RabbitMQ on CloudAMQP (topic exchange for domain events, outbox pattern, DLQs) |
+| Caching & realtime | Redis, hosted free plan (cache, rate limiting, locks, GEO for courier positions, Socket.IO adapter) |
+| Maps | Public OpenStreetMap services: Leaflet + OSM tiles, Nominatim (geocoding), OSRM (routing/ETAs); nothing self-hosted |
+| Email | Brevo (transactional email; no SMS for now) |
+| Payments | Stripe |
+| Tooling | pnpm workspaces, Turborepo, Docker Compose |
+| CI/CD | GitHub Actions → GitHub Container Registry → Render |
+
+## Architecture
+
+### System overview
+
+```mermaid
+flowchart TB
+  subgraph clients["Clients"]
+    direction TB
+    merchantUI["Merchant<br/>dashboard"]
+    opsUI["Ops<br/>console"]
+    courierUI["Courier<br/>pages"]
+    trackUI["Customer<br/>tracking page"]
+    partner["Partner channels<br/>API key / webhooks"]
+    merchantUI ~~~ trackUI
+    opsUI ~~~ partner
+    courierUI ~~~ partner
+  end
+
+  gateway["<b>api-gateway</b><br/>JWT · RBAC · rate limiting<br/>WebSocket proxy"]
+
+  subgraph services["Services (gateway-only access)"]
+
+    direction TB
+    identity["<b>identity-service</b><br/>users · auth<br/>roles · API keys"]
+    merchant["<b>merchant-service</b><br/>organization<br/>catalog · billing"]
+    order["<b>order-service</b><br/>intake<br/>order lifecycle"]
+    logistics["<b>logistics-service</b><br/>workforce<br/>dispatch · tracking"]
+    insights["<b>insights-service</b><br/>notifications<br/>analytics"]
+    identity ~~~ logistics
+    merchant ~~~ insights
+    order ~~~ insights
+  end
+
+  subgraph data["Data and messaging"]
+
+    direction TB
+    pg[("PostgreSQL on Neon<br/>DB per service")]
+    redis[("Redis (hosted)<br/>cache · locks<br/>GEO · pub/sub")]
+    mq[["RabbitMQ<br/>(CloudAMQP)<br/>dishpatch.events"]]
+  end
+
+  subgraph external["External services"]
+
+    direction TB
+    stripe["Stripe<br/>payments<br/>(merchant-service)"]
+    brevo["Brevo<br/>email<br/>(insights-service)"]
+    osm["OpenStreetMap<br/>tiles · Nominatim<br/>OSRM"]
+  end
+
+  clients -->|"HTTPS / WebSocket"| gateway
+  gateway -->|"internal HTTP"| services
+  services --> data
+  data ~~~ external
+  services -->|"API calls"| external
+```
+
+| Service | Responsibility |
+|---|---|
+| `api-gateway` | Entry point: auth check, RBAC, rate limiting, routing, WebSocket proxy |
+| `identity-service` | Users, auth (JWT + refresh tokens), roles, API keys |
+| `merchant-service` | Organizations, branches, service hours and delivery zones; menus and availability; subscriptions, invoices and Stripe payments |
+| `order-service` | Multi-channel order intake and order lifecycle |
+| `logistics-service` | Courier onboarding and shifts; dispatch and ETAs; live courier tracking |
+| `insights-service` | Email (Brevo) and in-app notifications; reporting and analytics |
+
+Services own their own data and talk to each other through internal HTTP for queries and RabbitMQ events for everything else. Services that combine several areas keep each one as a separate module with its own database schema, so a module can be split into its own service later if needed.
+
+### Event flow
+
+Services react to each other through domain events on RabbitMQ. `insights-service` listens to everything to send emails and build reports.
+
+```mermaid
+flowchart TB
+  identity["identity-service"]
+  merchant["merchant-service"]
+  order["order-service"]
+  logistics["logistics-service"]
+  insights["insights-service"]
+
+  merchant -->|"branch.created<br/>branch.updated"| logistics
+  order -->|"order.*<br/>accepted · ready_for_pickup<br/>cancelled"| logistics
+  logistics -->|"delivery.*<br/>assigned · picked_up<br/>completed · failed"| order
+  logistics -->|"delivery.completed<br/>(billing usage)"| merchant
+  identity & merchant & order & logistics -.->|"all domain events"| insights
+```
+
+### Order to doorstep
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Cu as Customer
+  participant R as Restaurant
+  participant OS as order
+  participant MS as merchant
+  participant LS as logistics
+  actor C as Courier
+  participant IS as insights
+
+  Cu->>OS: Place order
+  OS->>MS: Price cart
+  MS-->>OS: Priced cart
+  OS-)R: New order
+  R->>OS: Accept
+  OS-)LS: order.accepted
+  OS-)IS: order.accepted
+  IS-)Cu: Email + tracking link
+  Note over LS: Match courier<br/>(GEO, score, lock)
+  LS-)C: Offer
+  C->>LS: Accept
+  LS-)OS: delivery.assigned
+  R->>OS: Mark ready
+  C->>LS: Picked up
+  LS-)OS: delivery.picked_up
+  LS-)IS: delivery.picked_up
+  IS-)Cu: On-the-way email
+  loop every 3-5 s
+    C->>LS: Location
+    LS-)Cu: Position + ETA
+  end
+  C->>LS: Delivered + proof
+  LS-)OS: delivery.completed
+  LS-)MS: delivery.completed
+  LS-)IS: delivery.completed
+  IS-)Cu: Delivered email
+```
+
+## Repository layout
+
+```
+dishpatch/
+├── frontend/            # Next.js web app (merchant, ops, courier pages, customer tracking)
+├── backend/
+│   ├── services/        # one folder per microservice (each with its own Prisma schema)
+│   └── packages/        # shared libraries (not deployed on their own): contracts, common, messaging, cache
+├── infra/               # docker-compose for local Postgres, Redis and RabbitMQ
+└── .github/             # CI and deploy workflows
+```
+
+## Getting started
+
+> The project is in early setup. These steps describe the intended workflow and will be filled in during Phase 0.
+
+### Prerequisites
+
+- Node.js 20+
+- pnpm 9+
+- Docker and Docker Compose
+
+### Run locally
+
+```bash
+# 1. Install dependencies
+pnpm install
+
+# 2. Start Postgres, RabbitMQ and Redis
+docker compose -f infra/docker-compose.yml up -d
+
+# 3. Copy environment files for each service
+#    (each service has a .env.example)
+
+# 4. Run database migrations for all services
+pnpm db:migrate
+
+# 5. Start all services and the frontend
+pnpm dev
+```
+
+| Tool | Local URL |
+|---|---|
+| Frontend | http://localhost:3000 |
+| API Gateway | http://localhost:4000 |
+| RabbitMQ management | http://localhost:15672 |
+
+## CI/CD and deployment
+
+```mermaid
+flowchart TB
+  push["Push to main"] --> gha["GitHub Actions<br/>CI · detect changed services"]
+  gha -->|"build + push<br/>(sha, latest)"| ghcr[("GitHub Container Registry<br/>dishpatch-*")]
+  gha -->|"deploy hook<br/>+ image URL"| render
+  ghcr -->|"pull image"| render
+
+  subgraph render["Render (free web services)"]
+    direction TB
+    subgraph public["Entry points"]
+      direction LR
+      fe["frontend"]
+      gw["api-gateway"]
+    end
+    subgraph private["Backend services"]
+      direction TB
+      s1["identity"]
+      s2["merchant"]
+      s3["order"]
+      s4["logistics"]
+      s5["insights"]
+      s1 ~~~ s4
+      s2 ~~~ s5
+      s3 ~~~ s5
+    end
+    fe ~~~ s2
+  end
+
+  subgraph hosted["Hosted data and messaging (free plans)"]
+    direction TB
+    neon[("Neon<br/>Postgres")]
+    redis[("Hosted<br/>Redis")]
+    amqp[["CloudAMQP<br/>RabbitMQ"]]
+  end
+
+  render <--> hosted
+  render --> ext["Stripe · Brevo · public OSM"]
+```
+
+Workflows live in `.github/workflows/`:
+
+| Workflow | Trigger | What it does |
+|---|---|---|
+| `ci.yml` | Pull requests (and called by deploy) | Installs with pnpm, generates Prisma clients, runs lint, typecheck, tests and build through Turborepo, with Postgres, Redis and RabbitMQ as job services. Skips itself until the pnpm workspace exists. |
+| `deploy.yml` | Push to `main`, or manual run | Runs CI, then finds which services changed (`.github/scripts/changed-services.sh`), builds a Docker image for each, pushes it to GHCR as `ghcr.io/<owner>/dishpatch-<service>:<sha>` and `:latest`, and triggers that service's Render deploy hook with the new image. |
+
+Change detection: a change inside `backend/services/<name>/` or `frontend/` rebuilds only that service. A change to `backend/packages/`, the lockfile or root workspace config rebuilds everything. A manual run can deploy `all` or a comma-separated list of services.
+
+Every service is a Docker image built from the repo root (so it can include shared packages), with a `Dockerfile` in its own folder. A new service with a Dockerfile is picked up automatically.
+
+### Render setup (once per service)
+
+1. Create a **free web service** from an **existing image** (`ghcr.io/<owner>/dishpatch-<service>:latest`). Every service is a web service; backend services reject requests that don't carry the internal service token, so only the gateway and other services can use them.
+2. If the GHCR packages are private, add a registry credential in Render (GitHub username + a personal access token with `read:packages`).
+3. Set the service's environment variables in Render. No pre-deploy command is needed: migrations run when the container starts.
+4. Copy the service's **deploy hook URL** into a GitHub repository secret named `RENDER_DEPLOY_HOOK_<SERVICE>`: the service name in upper case with `-` replaced by `_`, so the full set is `RENDER_DEPLOY_HOOK_API_GATEWAY`, `RENDER_DEPLOY_HOOK_IDENTITY_SERVICE`, `RENDER_DEPLOY_HOOK_MERCHANT_SERVICE`, `RENDER_DEPLOY_HOOK_ORDER_SERVICE`, `RENDER_DEPLOY_HOOK_LOGISTICS_SERVICE`, `RENDER_DEPLOY_HOOK_INSIGHTS_SERVICE` and `RENDER_DEPLOY_HOOK_FRONTEND`. If the secret is missing, the image is still pushed but that service isn't deployed.
+
+Only the application images run on Render. Data and messaging are hosted elsewhere on free plans:
+
+| Resource | Host | Environment variables |
+|---|---|---|
+| PostgreSQL | Neon: one project, one database per service | `DATABASE_URL` (pooled connection, for the app) and `DIRECT_URL` (direct connection, for migrations) |
+| Redis | Hosted Redis (free plan) | `REDIS_URL` (TLS, `rediss://`) |
+| RabbitMQ | CloudAMQP (free plan) | `RABBITMQ_URL` (AMQPS) |
+
+## Roadmap
+
+Built in dependency-ordered phases; each phase ends in a working slice of the platform:
+
+0. Foundations: monorepo, infra, shared packages, CI
+1. Identity, tenancy and access control
+2. Menu and availability
+3. Unified order management
+4. Managed courier workforce
+5. Intelligent dispatch
+6. Live tracking and customer communication
+7. Billing
+8. Analytics and reporting
+9. Demand forecasting and shift planning
+10. Production readiness and scale

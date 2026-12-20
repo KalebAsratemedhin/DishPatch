@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  pull_request:
+  # deploy.yml calls this workflow before building images on main.
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    name: Detect workspace
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        run: |
+          if [ -f package.json ] && [ -f pnpm-lock.yaml ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No pnpm workspace yet (package.json + pnpm-lock.yaml); skipping checks until Phase 0 scaffolding lands."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  verify:
+    name: Lint, typecheck, test, build
+    needs: detect
+    if: needs.detect.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: dishpatch
+          POSTGRES_PASSWORD: dishpatch
+          POSTGRES_DB: dishpatch_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U dishpatch"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      rabbitmq:
+        image: rabbitmq:3.13-alpine
+        ports: ["5672:5672"]
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s --health-timeout 10s --health-retries 10
+
+    env:
+      NODE_ENV: test
+      # Services append their own database name / schema in their test setup.
+      DATABASE_URL: postgresql://dishpatch:dishpatch@localhost:5432/dishpatch_test
+      # Prisma directUrl (Neon direct connection in production); same DB in CI.
+      DIRECT_URL: postgresql://dishpatch:dishpatch@localhost:5432/dishpatch_test
+      REDIS_URL: redis://localhost:6379
+      RABBITMQ_URL: amqp://guest:guest@localhost:5672
+      TURBO_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # pnpm version comes from the "packageManager" field in package.json.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma clients
+        run: pnpm turbo run db:generate
+
+      - run: pnpm turbo run lint typecheck
+
+      - run: pnpm turbo run test
+
+      - run: pnpm turbo run build

@@ -1,0 +1,106 @@
+name: Build & Deploy
+
+# On every push to main: run CI, build an image for each service that changed,
+# push it to GitHub Container Registry, then tell Render to deploy that image.
+#
+# Required repository secrets, one per service (name upper-cased, "-" -> "_"):
+#   RENDER_DEPLOY_HOOK_API_GATEWAY, RENDER_DEPLOY_HOOK_ORDER_SERVICE, RENDER_DEPLOY_HOOK_FRONTEND, ...
+# A service without a hook secret is still built and pushed; its deploy step is skipped with a warning.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      services:
+        description: 'Services to build and deploy: "all" or a comma-separated list (e.g. order-service,frontend)'
+        required: true
+        default: all
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  changes:
+    name: Detect changed services
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.detect.outputs.matrix }}
+      any: ${{ steps.detect.outputs.any }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: detect
+        env:
+          BEFORE: ${{ github.event.before }}
+          REQUESTED: ${{ inputs.services }}
+        run: bash .github/scripts/changed-services.sh "$BEFORE" "$GITHUB_SHA" "$REQUESTED"
+
+  build-and-deploy:
+    name: ${{ matrix.name }}
+    needs: [ci, changes]
+    if: needs.changes.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image name
+        id: image
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          repo="ghcr.io/${owner}/dishpatch-${{ matrix.name }}"
+          echo "repo=${repo}" >> "$GITHUB_OUTPUT"
+          echo "ref=${repo}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Build context is the repo root so Dockerfiles can copy shared packages and the lockfile.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: |
+            ${{ steps.image.outputs.ref }}
+            ${{ steps.image.outputs.repo }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          build-args: |
+            SERVICE_NAME=${{ matrix.name }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      - name: Deploy to Render
+        env:
+          DEPLOY_HOOK: ${{ secrets[matrix.secret] }}
+          IMAGE: ${{ steps.image.outputs.ref }}
+        run: |
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "::warning::Secret ${{ matrix.secret }} is not set; image pushed but ${{ matrix.name }} was not deployed."
+            exit 0
+          fi
+          img="$(jq -rn --arg v "$IMAGE" '$v|@uri')"
+          curl -fsS -X POST "${DEPLOY_HOOK}&imgURL=${img}" > /dev/null
+          echo "Triggered Render deploy of ${IMAGE}"
