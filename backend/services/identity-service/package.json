@@ -18,7 +18,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
-    "grant-role": "tsx src/scripts/grant-platform-role.ts"
+    "grant-role": "tsx src/scripts/grant-platform-role.ts",
+    "create-admin": "tsx src/scripts/create-admin.ts"
   },
   "dependencies": {
     "@dishpatch/cache": "workspace:*",

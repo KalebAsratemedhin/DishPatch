@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from '@dishpatch/ui/lib/utils';
 import type { Order, OrderStatus } from '@dishpatch/contracts';
 import { Check, ChefHat, PackageCheck, Truck, X } from 'lucide-react';
 import { useState } from 'react';
@@ -82,7 +83,7 @@ export function OrderActions({
 
   if (!next && !stop) return null;
   return (
-    <div className={stretch ? 'flex w-full gap-2' : 'flex flex-wrap gap-2'}>
+    <div className={stretch ? 'flex w-full flex-wrap gap-2' : 'flex flex-wrap gap-2'}>
       {stop && (
         <Button
           variant="outline"
@@ -92,7 +93,10 @@ export function OrderActions({
             e.stopPropagation();
             setStopping(true);
           }}
-          className="hover:border-destructive/40 hover:text-destructive"
+          className={cn(
+            'hover:border-destructive/40 hover:text-destructive',
+            stretch && 'flex-[1_1_auto]',
+          )}
         >
           {order.status === 'received' && <X />}
           {stop.label}
@@ -102,7 +106,7 @@ export function OrderActions({
         <Button
           size={size}
           disabled={isLoading}
-          className={stretch ? 'flex-1' : undefined}
+          className={stretch ? 'flex-[999_1_auto]' : undefined}
           onClick={(e) => {
             e.stopPropagation();
             void move(next.to);

@@ -15,6 +15,7 @@ const columns = [
     links: [
       { label: 'Sign in', href: '/sign-in' },
       { label: 'Merchant dashboard', href: '/dashboard' },
+      { label: 'Deliver with Dishpatch', href: '/sign-up?next=/courier/apply' },
       { label: 'System status', href: '/status' },
     ],
   },

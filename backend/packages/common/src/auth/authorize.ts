@@ -3,6 +3,7 @@ import type {
   ApiKeyScope,
   CustomerActor,
   OrgRole,
+  PlatformRole,
   TenantScope,
   UserActor,
 } from '@dishpatch/contracts';
@@ -48,6 +49,15 @@ export function requireTenant(req: Request): Tenant {
     throw new AppError(400, 'ORGANIZATION_REQUIRED', 'Choose an organization (x-organization-id)');
   }
   return { actor, organization: actor.organization };
+}
+
+/** A signed-in user holding one of the platform roles (Dishpatch staff, couriers), or a 403. */
+export function requirePlatformRole(req: Request, ...roles: PlatformRole[]): UserActor {
+  const user = requireUser(req);
+  if (!user.platformRole || !roles.includes(user.platformRole)) {
+    throw new ForbiddenError('Not allowed for your account');
+  }
+  return user;
 }
 
 export function isPlatformAdmin(actor: Actor): boolean {

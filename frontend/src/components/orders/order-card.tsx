@@ -50,12 +50,12 @@ export function OrderCard({
       }}
       aria-label={`Order ${order.number} from ${order.customer.name}`}
       className={cn(
-        'grid cursor-pointer gap-3 rounded-2xl border bg-card p-4 text-left shadow-xs transition-[border-color,box-shadow] hover:border-input-hover focus-visible:ring-4 focus-visible:ring-primary/20 focus-visible:outline-none',
+        'grid min-w-0 cursor-pointer gap-3 rounded-2xl border bg-card p-4 text-left shadow-xs transition-[border-color,box-shadow] hover:border-input-hover focus-visible:ring-4 focus-visible:ring-primary/20 focus-visible:outline-none',
         isNew && 'border-primary/60 ring-2 ring-primary/15',
         fresh && 'animate-in duration-500 fade-in slide-in-from-top-3',
       )}
     >
-      <header className="flex items-center gap-2">
+      <header className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="font-heading text-lg leading-none font-semibold tabular-nums">
           #{order.number}
         </span>
@@ -71,7 +71,7 @@ export function OrderCard({
       </header>
 
       <div className="grid gap-1">
-        <p className="font-medium">
+        <p className="font-medium break-words">
           {order.customer.name}
           {branchName && <span className="font-normal text-muted-foreground"> · {branchName}</span>}
         </p>
@@ -83,7 +83,7 @@ export function OrderCard({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
         <span className="font-semibold tabular-nums">
           {formatMoney(order.totalMinor, order.currency)}
         </span>

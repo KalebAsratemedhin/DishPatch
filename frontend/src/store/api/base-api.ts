@@ -57,6 +57,11 @@ export const TAGS = [
   'PublicMenu',
   'Orders',
   'OrderSettings',
+  'Couriers',
+  'Shifts',
+  'Zones',
+  'ShiftTemplates',
+  'CourierSelf',
 ] as const;
 
 /**

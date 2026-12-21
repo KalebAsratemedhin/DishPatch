@@ -26,6 +26,8 @@ export async function addToOutbox(tx: Tx, events: EventEnvelope[]): Promise<void
 export interface EventPublisher {
   /** Stores events in the outbox in their own transaction and wakes the relay. */
   publish(events: EventEnvelope[]): Promise<void>;
+  /** Wakes the relay after a transaction that called addToOutbox() has committed. */
+  notify(): void;
 }
 
 export function createEventPublisher(db: Db, relay: Pick<OutboxRelay, 'notify'>): EventPublisher {
@@ -34,5 +36,6 @@ export function createEventPublisher(db: Db, relay: Pick<OutboxRelay, 'notify'>)
       await db.$transaction((tx) => addToOutbox(tx, events));
       relay.notify();
     },
+    notify: () => relay.notify(),
   };
 }

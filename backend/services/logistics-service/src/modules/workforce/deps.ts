@@ -1,0 +1,18 @@
+import type { Logger } from '@dishpatch/common';
+import type { DocumentStore } from '../../infra/documents.js';
+import type { Db } from '../../infra/db.js';
+import type { EventPublisher } from '../../infra/events.js';
+
+export interface WorkforceDeps {
+  db: Db;
+  events: EventPublisher;
+  documents: DocumentStore;
+  logger: Logger;
+  now?: () => Date;
+}
+
+/** Who made an ops change, for the audit trail. */
+export interface OpsActor {
+  userId: string;
+  name: string;
+}

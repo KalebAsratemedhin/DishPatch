@@ -362,6 +362,14 @@ function Wizard() {
           <div key={finished ? 'done' : step} className={ENTER}>
             {content}
           </div>
+          {!finished && step === 0 && (
+            <p className="mt-10 border-t pt-4 text-sm text-muted-foreground">
+              Here to ride, not to run a restaurant?{' '}
+              <Link href="/courier/apply" className="font-medium text-primary hover:underline">
+                Apply to deliver with Dishpatch
+              </Link>
+            </p>
+          )}
         </div>
       </main>
     </div>

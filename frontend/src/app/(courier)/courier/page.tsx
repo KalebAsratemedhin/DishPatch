@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import { Placeholder } from '@/components/placeholder';
+import { CourierToday } from '@/components/courier/courier-today';
 
 export const metadata: Metadata = { title: 'Courier' };
 
 export default function CourierPage() {
-  return <Placeholder title="Shifts and deliveries" phase="Phases 4–5" />;
+  return <CourierToday />;
 }

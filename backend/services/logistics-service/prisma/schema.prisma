@@ -7,6 +7,8 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+  // One Postgres schema per module (public holds the outbox and processed events).
+  schemas  = ["public", "workforce"]
 }
 
 /// Transactional outbox: events written with the change that produced them, published by the relay.
@@ -21,6 +23,7 @@ model OutboxEvent {
 
   @@index([publishedAt, createdAt])
   @@map("outbox_events")
+  @@schema("public")
 }
 
 /// Events already handled by a consumer (idempotent consumers).
@@ -31,4 +34,247 @@ model ProcessedEvent {
 
   @@id([consumer, eventId])
   @@map("processed_events")
+  @@schema("public")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Workforce: zones, couriers and their onboarding, documents, shifts and availability.
+// ---------------------------------------------------------------------------------------------
+
+/// An area couriers work in; shifts are planned per zone.
+model Zone {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  city      String
+  centerLat Float    @map("center_lat")
+  centerLng Float    @map("center_lng")
+  radiusKm  Float    @map("radius_km")
+  timezone  String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  couriers  Courier[]
+  shifts    Shift[]
+  templates ShiftTemplate[]
+
+  @@unique([name])
+  @@map("zones")
+  @@schema("workforce")
+}
+
+enum CourierStatus {
+  applied
+  screening
+  documents_verified
+  trained
+  active
+  suspended
+  rejected
+
+  @@schema("workforce")
+}
+
+enum Vehicle {
+  bicycle
+  e_bike
+  scooter
+  motorbike
+  car
+
+  @@schema("workforce")
+}
+
+enum Availability {
+  offline
+  available
+  on_delivery
+  break
+
+  @@schema("workforce")
+}
+
+/// A courier, from application on. One per identity-service user.
+model Courier {
+  id                    String        @id @default(uuid()) @db.Uuid
+  userId                String        @unique @map("user_id") @db.Uuid
+  name                  String
+  email                 String
+  phone                 String
+  status                CourierStatus @default(applied)
+  zoneId                String        @map("zone_id") @db.Uuid
+  vehicle               Vehicle
+  vehiclePlate          String?       @map("vehicle_plate")
+  about                 String?
+  /// Shown to the courier when rejected or suspended.
+  statusNote            String?       @map("status_note")
+  /// Internal, ops only.
+  opsNotes              String?       @map("ops_notes")
+  availability          Availability  @default(offline)
+  availabilityChangedAt DateTime      @default(now()) @map("availability_changed_at") @db.Timestamptz
+  ratingAverage         Float?        @map("rating_average")
+  ratingCount           Int           @default(0) @map("rating_count")
+  appliedAt             DateTime      @default(now()) @map("applied_at") @db.Timestamptz
+  activatedAt           DateTime?     @map("activated_at") @db.Timestamptz
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  zone        Zone                  @relation(fields: [zoneId], references: [id])
+  documents   CourierDocument[]
+  history     CourierStatusChange[]
+  assignments ShiftAssignment[]
+
+  @@index([status, appliedAt])
+  @@index([zoneId, status, availability])
+  @@map("couriers")
+  @@schema("workforce")
+}
+
+enum DocumentKind {
+  id_document
+  right_to_work
+  driving_licence
+  insurance
+  vehicle_registration
+
+  @@schema("workforce")
+}
+
+enum DocumentStatus {
+  pending
+  approved
+  rejected
+
+  @@schema("workforce")
+}
+
+/// A private file on Cloudinary ("authenticated" type): opened only through short-lived links.
+model CourierDocument {
+  id           String         @id @default(uuid()) @db.Uuid
+  courierId    String         @map("courier_id") @db.Uuid
+  kind         DocumentKind
+  status       DocumentStatus @default(pending)
+  publicId     String         @map("public_id")
+  format       String
+  resourceType String         @default("image") @map("resource_type")
+  fileName     String?        @map("file_name")
+  reviewNote   String?        @map("review_note")
+  reviewedBy   String?        @map("reviewed_by")
+  uploadedAt   DateTime       @default(now()) @map("uploaded_at") @db.Timestamptz
+  reviewedAt   DateTime?      @map("reviewed_at") @db.Timestamptz
+
+  courier Courier @relation(fields: [courierId], references: [id], onDelete: Cascade)
+
+  @@index([courierId, kind])
+  @@index([status])
+  @@map("courier_documents")
+  @@schema("workforce")
+}
+
+/// The onboarding audit trail.
+model CourierStatusChange {
+  id         String         @id @default(uuid()) @db.Uuid
+  courierId  String         @map("courier_id") @db.Uuid
+  fromStatus CourierStatus? @map("from_status")
+  toStatus   CourierStatus  @map("to_status")
+  note       String?
+  actorId    String?        @map("actor_id")
+  actorName  String?        @map("actor_name")
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz
+
+  courier Courier @relation(fields: [courierId], references: [id], onDelete: Cascade)
+
+  @@index([courierId, createdAt])
+  @@map("courier_status_changes")
+  @@schema("workforce")
+}
+
+/// A weekly pattern ops turn into draft shifts, one week at a time.
+model ShiftTemplate {
+  id        String   @id @default(uuid()) @db.Uuid
+  zoneId    String   @map("zone_id") @db.Uuid
+  name      String
+  /// 0 = Monday … 6 = Sunday.
+  weekdays  Int[]
+  /// HH:MM in the zone's time zone.
+  start     String
+  end       String
+  capacity  Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  zone   Zone    @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  shifts Shift[]
+
+  @@index([zoneId])
+  @@map("shift_templates")
+  @@schema("workforce")
+}
+
+enum ShiftStatus {
+  draft
+  published
+  cancelled
+
+  @@schema("workforce")
+}
+
+model Shift {
+  id          String      @id @default(uuid()) @db.Uuid
+  zoneId      String      @map("zone_id") @db.Uuid
+  templateId  String?     @map("template_id") @db.Uuid
+  startsAt    DateTime    @map("starts_at") @db.Timestamptz
+  endsAt      DateTime    @map("ends_at") @db.Timestamptz
+  capacity    Int
+  status      ShiftStatus @default(draft)
+  notes       String?
+  publishedAt DateTime?   @map("published_at") @db.Timestamptz
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+
+  zone        Zone              @relation(fields: [zoneId], references: [id])
+  template    ShiftTemplate?    @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  assignments ShiftAssignment[]
+
+  @@unique([templateId, startsAt])
+  @@index([zoneId, startsAt])
+  @@index([status, endsAt])
+  @@map("shifts")
+  @@schema("workforce")
+}
+
+enum AssignmentStatus {
+  scheduled
+  clocked_in
+  completed
+  no_show
+  cancelled
+
+  @@schema("workforce")
+}
+
+enum AssignmentSource {
+  signup
+  assigned
+
+  @@schema("workforce")
+}
+
+model ShiftAssignment {
+  id           String           @id @default(uuid()) @db.Uuid
+  shiftId      String           @map("shift_id") @db.Uuid
+  courierId    String           @map("courier_id") @db.Uuid
+  status       AssignmentStatus @default(scheduled)
+  source       AssignmentSource
+  clockedInAt  DateTime?        @map("clocked_in_at") @db.Timestamptz
+  clockedOutAt DateTime?        @map("clocked_out_at") @db.Timestamptz
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+
+  shift   Shift   @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  courier Courier @relation(fields: [courierId], references: [id], onDelete: Cascade)
+
+  @@unique([shiftId, courierId])
+  @@index([courierId, status])
+  @@map("shift_assignments")
+  @@schema("workforce")
 }

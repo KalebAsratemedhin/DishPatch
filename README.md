@@ -248,11 +248,14 @@ pnpm dev            # start the gateway, all services, the frontend (:3000) and 
 
 `/status` shows whether the frontend can reach the gateway. Backend services only accept requests that come through the gateway (or carry the internal token).
 
-Locally no email is sent: verification, password-reset and invitation emails (with their links) are written to the identity and merchant service logs. To use the ops console, give your account a platform role:
+Locally no email is sent: verification, password-reset and invitation emails (with their links) are written to the identity and merchant service logs. To use the ops console, create a staff account (it asks for the password, typing hidden; in CI or a container set `ADMIN_PASSWORD` instead):
 
 ```bash
-pnpm --filter @dishpatch/identity-service grant-role you@example.com platform_admin
+pnpm --filter @dishpatch/identity-service create-admin admin@example.com --name "Your Name"
+# --role ops_dispatcher for the ops console without admin pages
 ```
+
+Or give an existing account a role: `pnpm --filter @dishpatch/identity-service grant-role you@example.com platform_admin` (`none` removes it).
 
 ### How access works
 
@@ -294,16 +297,17 @@ REDIS_URL=redis://localhost:6379 RABBITMQ_URL=amqp://guest:guest@localhost:5672 
 
 Every backend service needs `INTERNAL_API_TOKEN` (the same value everywhere, including the gateway), `DATABASE_URL`, `DIRECT_URL`, `REDIS_URL` and `RABBITMQ_URL`. See each app's `.env.example` for the rest. The values that must match across apps:
 
-| Variable             | Set on                             | Notes                                                                        |
-| -------------------- | ---------------------------------- | ---------------------------------------------------------------------------- |
-| `INTERNAL_API_TOKEN` | gateway and every service          | Also signs the caller header the gateway sends to services                   |
-| `JWT_SECRET`         | gateway, identity-service          | Signs access tokens; at least 32 characters                                  |
-| `API_PROXY_SECRET`   | gateway, frontend, storefront      | Lets the gateway rate-limit by visitor IP behind the apps' `/api` proxies    |
-| `APP_URL`            | identity-service, merchant-service | The frontend's URL, for links in emails                                      |
-| `BREVO_API_KEY`      | identity-service, merchant-service | Sends email; when empty, emails are logged instead                           |
-| `API_URL`            | frontend, storefront               | The gateway's URL, read at runtime (so one image works in every environment) |
-| `STOREFRONT_URL`     | frontend                           | The storefront's URL, for the menu's "ordering link" (read at runtime)       |
-| `DASHBOARD_URL`      | storefront                         | The dashboard's URL, for the "Run a restaurant?" link (read at runtime)      |
+| Variable             | Set on                              | Notes                                                                        |
+| -------------------- | ----------------------------------- | ---------------------------------------------------------------------------- |
+| `INTERNAL_API_TOKEN` | gateway and every service           | Also signs the caller header the gateway sends to services                   |
+| `JWT_SECRET`         | gateway, identity-service           | Signs access tokens; at least 32 characters                                  |
+| `API_PROXY_SECRET`   | gateway, frontend, storefront       | Lets the gateway rate-limit by visitor IP behind the apps' `/api` proxies    |
+| `APP_URL`            | identity-service, merchant-service  | The frontend's URL, for links in emails                                      |
+| `BREVO_API_KEY`      | identity-service, merchant-service  | Sends email; when empty, emails are logged instead                           |
+| `API_URL`            | frontend, storefront                | The gateway's URL, read at runtime (so one image works in every environment) |
+| `STOREFRONT_URL`     | frontend                            | The storefront's URL, for the menu's "ordering link" (read at runtime)       |
+| `DASHBOARD_URL`      | storefront                          | The dashboard's URL, for the "Run a restaurant?" link (read at runtime)      |
+| `CLOUDINARY_URL`     | merchant-service, logistics-service | Menu images; courier documents (private uploads). Uploads are off when unset |
 
 In production also set `COOKIE_SECURE=true` (the default when `NODE_ENV=production`) and `GEOCODER_USER_AGENT` on merchant-service to identify your deployment to OpenStreetMap's Nominatim, as its usage policy asks. The frontend never calls Nominatim directly: address search and reverse lookups go through merchant-service (`/api/merchant/geocoding/search?q=` and `/reverse?lat=&lng=`), which keeps to 1 request per second across all users, caches answers in Redis and limits each user to 30 lookups a minute. Search runs on Enter, not as you type, as Nominatim's policy requires. Map tiles come straight from `tile.openstreetmap.org` with the attribution shown.
 

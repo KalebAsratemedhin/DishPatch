@@ -192,7 +192,7 @@ export function OrderBoard() {
             <section
               key={column.title}
               className={cn(
-                'flex min-h-48 flex-col gap-3 rounded-[1.25rem] bg-muted/45 p-3',
+                'flex min-h-48 min-w-0 flex-col gap-3 rounded-[1.25rem] bg-muted/45 p-3',
                 column.statuses[0] === 'received' && items.length > 0 && 'bg-primary/8',
               )}
             >
