@@ -1,6 +1,7 @@
-import { configureStore, type UnknownAction } from '@reduxjs/toolkit';
+import { configureStore, type Middleware, type UnknownAction } from '@reduxjs/toolkit';
 import { baseApi } from './api/base-api';
-import { authSlice, type AuthState } from './auth-slice';
+import { authSlice, signedIn, signedOut, type AuthState } from './auth-slice';
+import { rememberSessionHint } from './session';
 
 export interface RootState {
   [baseApi.reducerPath]: ReturnType<typeof baseApi.reducer>;
@@ -19,10 +20,17 @@ function rootReducer(state: RootState | undefined, action: UnknownAction): RootS
   return { [baseApi.reducerPath]: api, [authSlice.name]: auth };
 }
 
+/** Keeps the "has a session" hint in step, so public pages know whether to restore it. */
+const sessionHint: Middleware = () => (next) => (action) => {
+  if (signedIn.match(action)) rememberSessionHint(true);
+  else if (signedOut.match(action)) rememberSessionHint(false);
+  return next(action);
+};
+
 export function makeStore() {
   return configureStore({
     reducer: rootReducer,
-    middleware: (getDefault) => getDefault().concat(baseApi.middleware),
+    middleware: (getDefault) => getDefault().concat(baseApi.middleware, sessionHint),
   });
 }
 

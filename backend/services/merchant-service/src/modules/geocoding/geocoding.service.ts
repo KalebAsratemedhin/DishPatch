@@ -1,0 +1,40 @@
+import { AppError } from '@dishpatch/common';
+import type { GeocodeResult, GeoPoint } from '@dishpatch/contracts';
+import type { Geocoder } from '../../infra/geocoder.js';
+
+/** Caps each user's lookups: the public geocoder is shared by everyone. */
+export interface LookupLimiter {
+  allow(userId: string): Promise<boolean>;
+}
+
+export interface GeocodingDeps {
+  geocoder: Geocoder;
+  lookupLimiter: LookupLimiter;
+}
+
+class TooManyLookupsError extends AppError {
+  constructor() {
+    super(429, 'TOO_MANY_LOOKUPS', 'Too many address lookups. Wait a minute and try again.');
+  }
+}
+
+/** Address search and reverse lookup for placing a branch on the map. */
+export function createGeocodingService({ geocoder, lookupLimiter }: GeocodingDeps) {
+  async function checkLimit(userId: string) {
+    if (!(await lookupLimiter.allow(userId))) throw new TooManyLookupsError();
+  }
+
+  return {
+    async search(userId: string, query: string, language?: string): Promise<GeocodeResult[]> {
+      await checkLimit(userId);
+      return geocoder.search(query, { limit: 5, language });
+    },
+
+    async reverse(userId: string, point: GeoPoint, language?: string) {
+      await checkLimit(userId);
+      return geocoder.reverse(point, { language });
+    },
+  };
+}
+
+export type GeocodingService = ReturnType<typeof createGeocodingService>;

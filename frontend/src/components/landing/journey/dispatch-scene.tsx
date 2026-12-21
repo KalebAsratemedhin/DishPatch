@@ -12,7 +12,7 @@ const LANES = [
   {
     name: 'Amira',
     initials: 'AM',
-    tone: '#f2542d',
+    tone: '#b84a2b',
     jobs: [
       [2, 9],
       [10.5, 19],
@@ -126,7 +126,7 @@ export function DispatchScene() {
                 width={6 * PX_PER_MIN}
                 height="30"
                 rx="9"
-                fill="#d43d19"
+                fill="#9c3d22"
                 opacity="0"
                 className={`d-clash-${i}`}
               />

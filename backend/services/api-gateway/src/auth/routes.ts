@@ -1,0 +1,45 @@
+import type { ApiKeyScope } from '@dishpatch/contracts';
+
+interface RouteRule {
+  method: string;
+  /** Matched against the path after /api, e.g. /identity/auth/login. */
+  path: RegExp;
+}
+
+/** Routes that work without signing in. Everything else needs a token or an API key. */
+const PUBLIC_ROUTES: RouteRule[] = [
+  { method: 'GET', path: /^\/?$/ },
+  {
+    method: 'POST',
+    path: /^\/identity\/auth\/(register|login|refresh|logout|password\/forgot|password\/reset|email\/verify)$/,
+  },
+  { method: 'GET', path: /^\/merchant\/invitations\/lookup\/[^/]+$/ },
+];
+
+/** Credential endpoints: rate-limited harder per IP (password guessing, email flooding). */
+export const CREDENTIAL_ROUTES =
+  /^\/identity\/auth\/(register|login|password\/forgot|password\/reset)$/;
+
+/** What each API key scope opens. API keys can call nothing else. */
+const API_KEY_ROUTES: Record<ApiKeyScope, RouteRule[]> = {
+  'branches:read': [{ method: 'GET', path: /^\/merchant\/branches(\/[^/]+)?$/ }],
+  'orders:read': [{ method: 'GET', path: /^\/order\/orders(\/.*)?$/ }],
+  'orders:write': [
+    { method: 'POST', path: /^\/order\/orders(\/.*)?$/ },
+    { method: 'PATCH', path: /^\/order\/orders\/.+$/ },
+  ],
+};
+
+const matches = (rules: RouteRule[], method: string, path: string) =>
+  rules.some((rule) => rule.method === method && rule.path.test(path));
+
+export const isPublicRoute = (method: string, path: string) => matches(PUBLIC_ROUTES, method, path);
+
+export const apiKeyMayCall = (scopes: ApiKeyScope[], method: string, path: string) =>
+  scopes.some((scope) => matches(API_KEY_ROUTES[scope], method, path));
+
+/** /api/<service>/internal/* is for service-to-service calls only. */
+export const isInternalRoute = (path: string) => /^\/[^/]+\/internal(\/|$)/.test(path);
+
+/** /api/<service>/admin/* is for Dishpatch staff (platform admins) only. */
+export const isAdminRoute = (path: string) => /^\/[^/]+\/admin(\/|$)/.test(path);

@@ -181,14 +181,41 @@ Each backend service follows the same layout:
 ```
 src/
 ├── main.ts          # wiring: config, DB, Redis, RabbitMQ, outbox relay, HTTP server
-├── app.ts           # Express app (routes mounted here)
+├── app.ts           # Express app: mounts each module
 ├── config.ts        # environment variables, validated at startup
+├── service.ts       # the service's name (safe to import anywhere, e.g. in tests)
 ├── consumers/       # RabbitMQ event consumers
-├── infra/           # Prisma client, outbox helpers
-├── modules/         # business modules (one folder each)
-└── routes/
+├── infra/           # Prisma client, outbox helpers, external clients (e.g. geocoder)
+└── modules/         # one folder per business module
 prisma/              # schema.prisma + migrations
 ```
+
+Modules are organized **by feature, with the layer in the file name**. A small module is flat; a large one splits into sub-feature folders (never `routes/` or `services/` folders). For example, merchant-service's organization module:
+
+```
+modules/organization/
+├── organizations/
+│   ├── organizations.routes.ts
+│   └── organizations.service.ts
+├── branches/
+│   ├── branches.routes.ts
+│   └── branches.service.ts
+├── team/
+│   ├── members.routes.ts
+│   ├── members.service.ts
+│   ├── invitations.routes.ts
+│   ├── invitations.service.ts
+│   └── invitation-email.ts
+├── admin.routes.ts       # platform admins
+├── internal.routes.ts    # service-to-service (never forwarded by the gateway)
+├── mappers.ts            # database rows → API types
+├── shared.ts             # helpers shared by the sub-features
+├── deps.ts               # what the module needs (DB, events, mailer, …)
+└── index.ts              # creates the services and mounts the routes
+```
+
+- **`*.routes.ts`** is HTTP only: who may call (`requireOrgRole`, `requireScope`), input validation (schemas from `@dishpatch/contracts`), calling the service, and the status code. No database access and no business rules.
+- **`*.service.ts`** holds the use cases: business rules (e.g. "managers invite staff to their own branch only", "keep at least one owner"), transactions, outbox events, emails and cache invalidation. Services take plain inputs (the caller's `Tenant`, parsed bodies), not Express requests, so event consumers and tests can call them directly. They use Prisma directly (no repository layer) and throw the shared errors (`NotFoundError`, `ForbiddenError`, …), which the error handler turns into status codes.
 
 ## Getting started
 
@@ -208,15 +235,30 @@ pnpm db:migrate     # apply migrations for every service
 pnpm dev            # start the gateway, all services and the frontend in watch mode
 ```
 
-| App                                                | Local URL                    |
-| -------------------------------------------------- | ---------------------------- |
-| Frontend (landing page)                            | http://localhost:3000        |
-| Frontend system status                             | http://localhost:3000/status |
-| API gateway                                        | http://localhost:4000        |
-| identity / merchant / order / logistics / insights | http://localhost:4001 … 4005 |
-| RabbitMQ management (guest / guest)                | http://localhost:15672       |
+| App                                                | Local URL                     |
+| -------------------------------------------------- | ----------------------------- |
+| Frontend (landing page)                            | http://localhost:3000         |
+| Sign up / merchant dashboard                       | http://localhost:3000/sign-up |
+| Frontend system status                             | http://localhost:3000/status  |
+| API gateway                                        | http://localhost:4000         |
+| identity / merchant / order / logistics / insights | http://localhost:4001 … 4005  |
+| RabbitMQ management (guest / guest)                | http://localhost:15672        |
 
 `/status` shows whether the frontend can reach the gateway. Backend services only accept requests that come through the gateway (or carry the internal token).
+
+Locally no email is sent: verification, password-reset and invitation emails (with their links) are written to the identity and merchant service logs. To use the ops console, give your account a platform role:
+
+```bash
+pnpm --filter @dishpatch/identity-service grant-role you@example.com platform_admin
+```
+
+### How access works
+
+- **Sign-in:** identity-service issues a 15-minute access token (JWT) and a refresh token in an httpOnly cookie. Refresh tokens rotate on every use; reusing an old one ends the session. Signing out ends the session at once: the gateway checks a Redis denylist.
+- **Same-origin API:** the browser calls `/api/*` on the frontend, which forwards to the gateway. This keeps the refresh cookie first-party, which browsers that block third-party cookies require.
+- **Gateway:** verifies the token or API key, resolves the caller's role in the organization named by the `x-organization-id` header, and passes the caller to services as a signed header. It rejects requests for organizations the caller doesn't belong to, and never forwards `/internal` routes.
+- **Services:** check roles and branch scope again on every route. Owners see every branch; branch managers and staff see only their own.
+- **API keys:** owners can create keys for their own systems (`x-api-key` header), limited to scopes (`branches:read`, `orders:read`, `orders:write`).
 
 ### Check the event pipeline
 
@@ -230,15 +272,15 @@ curl -X POST http://localhost:4000/api/order/dev/ping \
 
 ### Common commands
 
-| Command                                                                  | What it does                                                                                                                        |
-| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev`                                                               | Run everything in watch mode                                                                                                        |
-| `pnpm build`                                                             | Build all packages, services and the frontend                                                                                       |
-| `pnpm lint` / `pnpm typecheck` / `pnpm format`                           | Code checks and formatting                                                                                                          |
-| `pnpm test`                                                              | Unit tests. Integration tests (RabbitMQ, Redis, Postgres) run when `DATABASE_URL`, `REDIS_URL` and `RABBITMQ_URL` are set, as in CI |
-| `pnpm --filter @dishpatch/<name>-service db:migrate:dev --name <change>` | Create a migration after editing a service's `schema.prisma`                                                                        |
-| `pnpm new:service <name> --port <port>`                                  | Create a new backend service from the template                                                                                      |
-| `pnpm infra:down`                                                        | Stop the local infrastructure                                                                                                       |
+| Command                                                                  | What it does                                                                                                                                                                                              |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`                                                               | Run everything in watch mode                                                                                                                                                                              |
+| `pnpm build`                                                             | Build all packages, services and the frontend                                                                                                                                                             |
+| `pnpm lint` / `pnpm typecheck` / `pnpm format`                           | Code checks and formatting                                                                                                                                                                                |
+| `pnpm test`                                                              | Unit tests. Integration tests (RabbitMQ, Redis, Postgres) run when `DATABASE_URL`, `REDIS_URL` and `RABBITMQ_URL` are set, as in CI. Database tests create their own `dishpatch_test_<service>` databases |
+| `pnpm --filter @dishpatch/<name>-service db:migrate:dev --name <change>` | Create a migration after editing a service's `schema.prisma`                                                                                                                                              |
+| `pnpm new:service <name> --port <port>`                                  | Create a new backend service from the template                                                                                                                                                            |
+| `pnpm infra:down`                                                        | Stop the local infrastructure                                                                                                                                                                             |
 
 To run integration tests locally against `pnpm infra:up`:
 
@@ -249,7 +291,20 @@ REDIS_URL=redis://localhost:6379 RABBITMQ_URL=amqp://guest:guest@localhost:5672 
 
 ### Environment variables
 
-Every backend service needs `INTERNAL_API_TOKEN` (the same value everywhere, including the gateway), `DATABASE_URL`, `DIRECT_URL`, `REDIS_URL` and `RABBITMQ_URL`. The gateway also needs each service's URL (`IDENTITY_SERVICE_URL`, …) and `CORS_ORIGINS`. The frontend needs `API_URL`, which it reads at runtime, so one image works in every environment. See each app's `.env.example`.
+Every backend service needs `INTERNAL_API_TOKEN` (the same value everywhere, including the gateway), `DATABASE_URL`, `DIRECT_URL`, `REDIS_URL` and `RABBITMQ_URL`. See each app's `.env.example` for the rest. The values that must match across apps:
+
+| Variable             | Set on                             | Notes                                                                        |
+| -------------------- | ---------------------------------- | ---------------------------------------------------------------------------- |
+| `INTERNAL_API_TOKEN` | gateway and every service          | Also signs the caller header the gateway sends to services                   |
+| `JWT_SECRET`         | gateway, identity-service          | Signs access tokens; at least 32 characters                                  |
+| `API_PROXY_SECRET`   | gateway, frontend                  | Lets the gateway rate-limit by visitor IP behind the frontend's `/api` proxy |
+| `APP_URL`            | identity-service, merchant-service | The frontend's URL, for links in emails                                      |
+| `BREVO_API_KEY`      | identity-service, merchant-service | Sends email; when empty, emails are logged instead                           |
+| `API_URL`            | frontend                           | The gateway's URL, read at runtime (so one image works in every environment) |
+
+In production also set `COOKIE_SECURE=true` (the default when `NODE_ENV=production`) and `GEOCODER_USER_AGENT` on merchant-service to identify your deployment to OpenStreetMap's Nominatim, as its usage policy asks. The frontend never calls Nominatim directly: address search and reverse lookups go through merchant-service (`/api/merchant/geocoding/search?q=` and `/reverse?lat=&lng=`), which keeps to 1 request per second across all users, caches answers in Redis and limits each user to 30 lookups a minute. Search runs on Enter, not as you type, as Nominatim's policy requires. Map tiles come straight from `tile.openstreetmap.org` with the attribution shown.
+
+`pnpm setup:env` creates missing `.env` files and appends variables added to `.env.example` since, without changing existing values.
 
 ## CI/CD and deployment
 

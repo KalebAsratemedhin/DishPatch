@@ -3,6 +3,7 @@ import { pinoHttp } from 'pino-http';
 import { getCorrelationId } from '../context.js';
 import type { Logger } from '../logger.js';
 import {
+  attachActor,
   correlationId,
   errorHandler,
   notFoundHandler,
@@ -18,7 +19,10 @@ export interface CreateAppOptions {
   routes?: (app: Express) => void;
   /** Dependency checks for GET /ready (database, broker, …). GET /health never touches them. */
   readinessChecks?: Record<string, ReadinessCheck>;
-  /** When set, every route except /health and /ready requires this internal token. */
+  /**
+   * When set, every route except /health and /ready requires this internal token, and the
+   * gateway's signed actor header (keyed with the same token) is read into `req.actor`.
+   */
   internalToken?: string;
   /** Extra middleware that runs before the internal token check (e.g. CORS in the gateway). */
   beforeAuth?: (app: Express) => void;
@@ -78,7 +82,10 @@ export function createApp(options: CreateAppOptions): Express {
   });
 
   beforeAuth?.(app);
-  if (internalToken) app.use(requireInternalToken(internalToken));
+  if (internalToken) {
+    app.use(requireInternalToken(internalToken));
+    app.use(attachActor(internalToken));
+  }
   if (options.parseJson !== false) app.use(express.json({ limit: '1mb' }));
 
   routes?.(app);

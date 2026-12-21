@@ -1,12 +1,16 @@
 import { createApp, type Logger, type ReadinessCheck } from '@dishpatch/common';
+import { devRoutes } from './modules/dev/dev.routes.js';
+import { mountGeocodingModule, type GeocodingDeps } from './modules/geocoding/index.js';
+import {
+  createOrganizationServices,
+  mountOrganizationModule,
+  type OrganizationDeps,
+} from './modules/organization/index.js';
 import { SERVICE } from './service.js';
-import type { EventPublisher } from './infra/events.js';
-import { devRoutes } from './routes/dev.js';
 
-export interface AppDeps {
+export interface AppDeps extends OrganizationDeps, GeocodingDeps {
   logger: Logger;
   internalToken: string;
-  events: EventPublisher;
   readinessChecks?: Record<string, ReadinessCheck>;
   /** Enables /dev/* routes (never in production). */
   devRoutes?: boolean;
@@ -20,7 +24,8 @@ export function buildApp(deps: AppDeps) {
     readinessChecks: deps.readinessChecks,
     routes: (app) => {
       if (deps.devRoutes) app.use('/dev', devRoutes(deps.events));
-      // Module routers are mounted here, e.g. app.use('/organizations', organizationRoutes(...)).
+      mountOrganizationModule(app, createOrganizationServices(deps));
+      mountGeocodingModule(app, deps);
     },
   });
 }

@@ -7,7 +7,7 @@ export interface GatewayInfo {
 
 export const systemApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    getGatewayInfo: build.query<GatewayInfo, void>({ query: () => '/' }),
+    getGatewayInfo: build.query<GatewayInfo, void>({ query: () => '' }),
   }),
 });
 

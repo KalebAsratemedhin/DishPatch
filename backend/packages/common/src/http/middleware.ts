@@ -2,6 +2,7 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { HEADERS } from '@dishpatch/contracts';
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { z } from 'zod';
+import { verifyActor } from '../auth/actor.js';
 import { runWithContext } from '../context.js';
 import { AppError, NotFoundError, UnauthorizedError, ValidationError } from '../errors.js';
 import type { Logger } from '../logger.js';
@@ -37,6 +38,27 @@ export function requireInternalToken(token: string): RequestHandler {
   };
 }
 
+/**
+ * Reads the gateway's signed actor header into `req.actor`. A header with a bad signature is
+ * rejected; no header means a public request (routes that need a caller check for it).
+ */
+export function attachActor(secret: string): RequestHandler {
+  return (req, _res, next) => {
+    const header = req.get(HEADERS.actor);
+    if (!header) {
+      next();
+      return;
+    }
+    const actor = verifyActor(header, req.get(HEADERS.actorSignature) ?? '', secret);
+    if (!actor) {
+      next(new UnauthorizedError('Invalid actor signature'));
+      return;
+    }
+    req.actor = actor;
+    next();
+  };
+}
+
 /** Validates and replaces `req.body` with the parsed value. */
 export function validateBody(schema: z.ZodType): RequestHandler {
   return (req, _res, next) => {
@@ -48,6 +70,22 @@ export function validateBody(schema: z.ZodType): RequestHandler {
     req.body = result.data;
     next();
   };
+}
+
+/** Validates the query string; the parsed value is returned (Express 5's req.query is read-only). */
+export function parseQuery<T extends z.ZodType>(schema: T, query: unknown): z.infer<T> {
+  const result = schema.safeParse(query);
+  if (!result.success) throw new ValidationError(z.treeifyError(result.error));
+  return result.data;
+}
+
+const uuid = z.uuid();
+
+/** A route's :id parameter, or a 404 when it is not a UUID (it can't name anything then). */
+export function idParam(value: unknown, notFoundMessage = 'Not found'): string {
+  const parsed = uuid.safeParse(value);
+  if (!parsed.success) throw new NotFoundError(notFoundMessage);
+  return parsed.data;
 }
 
 export function notFoundHandler(): RequestHandler {

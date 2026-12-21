@@ -20,7 +20,16 @@ export const configSchema = baseEnvSchema.extend({
         .filter(Boolean),
     ),
   REDIS_URL: z.url(),
+  /** Verifies access tokens; the same secret identity-service signs them with. */
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  /** Shared with the frontend's /api proxy, which forwards each visitor's IP (for rate limits). */
+  API_PROXY_SECRET: z.string().min(16).optional(),
+  /** Per IP, all API traffic. */
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
+  /** Per IP, sign-in / sign-up / password reset (password guessing, email flooding). */
+  RATE_LIMIT_CREDENTIALS_PER_MINUTE: z.coerce.number().int().positive().default(20),
+  /** Per partner API key. */
+  RATE_LIMIT_PER_API_KEY_PER_MINUTE: z.coerce.number().int().positive().default(600),
   /** After this long without traffic, the next request wakes every backend service. */
   WAKE_AFTER_IDLE_MINUTES: z.coerce.number().positive().default(10),
   ...serviceUrls,

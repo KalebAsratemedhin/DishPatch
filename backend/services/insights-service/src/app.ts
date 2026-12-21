@@ -1,7 +1,7 @@
 import { createApp, type Logger, type ReadinessCheck } from '@dishpatch/common';
 import { SERVICE } from './service.js';
 import type { EventPublisher } from './infra/events.js';
-import { devRoutes } from './routes/dev.js';
+import { devRoutes } from './modules/dev/dev.routes.js';
 
 export interface AppDeps {
   logger: Logger;
@@ -20,7 +20,8 @@ export function buildApp(deps: AppDeps) {
     readinessChecks: deps.readinessChecks,
     routes: (app) => {
       if (deps.devRoutes) app.use('/dev', devRoutes(deps.events));
-      // Module routers are mounted here, e.g. app.use('/organizations', organizationRoutes(...)).
+      // Each module mounts its routes here, e.g. mountOrdersModule(app, deps) from
+      // modules/orders/index.ts (see the README's service layout).
     },
   });
 }

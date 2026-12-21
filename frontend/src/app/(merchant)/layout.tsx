@@ -1,18 +1,11 @@
-import { AppShell, type NavItem } from '@/components/app-shell';
-
-const nav: NavItem[] = [
-  { label: 'Overview', href: '/dashboard' },
-  { label: 'Orders', href: '/dashboard/orders', comingIn: 'Phase 3' },
-  { label: 'Menu', href: '/dashboard/menu', comingIn: 'Phase 2' },
-  { label: 'Branches', href: '/dashboard/branches', comingIn: 'Phase 1' },
-  { label: 'Reports', href: '/dashboard/reports', comingIn: 'Phase 8' },
-  { label: 'Billing', href: '/dashboard/billing', comingIn: 'Phase 7' },
-];
+import { Suspense } from 'react';
+import { FullPageSpinner } from '@/components/full-page-status';
+import { MerchantShell } from '@/components/merchant/merchant-shell';
 
 export default function MerchantLayout({ children }: LayoutProps<'/'>) {
   return (
-    <AppShell area="Merchant" nav={nav}>
-      {children}
-    </AppShell>
+    <Suspense fallback={<FullPageSpinner />}>
+      <MerchantShell>{children}</MerchantShell>
+    </Suspense>
   );
 }

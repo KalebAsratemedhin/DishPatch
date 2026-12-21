@@ -1,25 +1,7 @@
-import { createLogger } from '@dishpatch/common';
-import { HEADERS, type EventEnvelope } from '@dishpatch/contracts';
+import { HEADERS } from '@dishpatch/contracts';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { buildApp } from '../src/app.js';
-
-const token = 'test-internal-token-123';
-
-function setup() {
-  const published: EventEnvelope[] = [];
-  const app = buildApp({
-    logger: createLogger({ service: 'test', level: 'silent' }),
-    internalToken: token,
-    devRoutes: true,
-    events: {
-      publish: async (events) => {
-        published.push(...events);
-      },
-    },
-  });
-  return { app, published };
-}
+import { setup, token } from './helpers.js';
 
 describe('identity-service app', () => {
   it('serves /health', async () => {
@@ -30,6 +12,15 @@ describe('identity-service app', () => {
 
   it('requires the internal token', async () => {
     const res = await request(setup().app).post('/dev/ping').send({});
+    expect(res.status).toBe(401);
+  });
+
+  it('rejects a forged actor header', async () => {
+    const res = await request(setup().app)
+      .get('/me')
+      .set(HEADERS.internalToken, token)
+      .set(HEADERS.actor, Buffer.from('{"kind":"user"}').toString('base64url'))
+      .set(HEADERS.actorSignature, 'forged');
     expect(res.status).toBe(401);
   });
 

@@ -52,7 +52,7 @@ export function Hero() {
             className="mt-10 flex flex-wrap items-center gap-5"
           >
             <Link
-              href="/sign-in"
+              href="/sign-up"
               className="group inline-flex items-center gap-2 rounded-full bg-tomato px-7 py-3.5 font-semibold text-white transition-colors hover:bg-tomato-deep"
             >
               Start delivering

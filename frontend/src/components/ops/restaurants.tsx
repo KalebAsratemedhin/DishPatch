@@ -1,0 +1,65 @@
+'use client';
+
+import { RequirePlatformRole } from '@/components/auth/guards';
+import { FullPageMessage, FullPageSpinner } from '@/components/full-page-status';
+import { PageHeader } from '@/components/page-header';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { errorMessage } from '@/lib/api-error';
+import { useListAllOrganizationsQuery } from '@/store/api/organization-api';
+
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+
+function List() {
+  const organizations = useListAllOrganizationsQuery();
+  if (organizations.isLoading) return <FullPageSpinner />;
+  if (organizations.isError) {
+    return (
+      <FullPageMessage
+        title="Couldn’t load restaurants"
+        description={errorMessage(organizations.error)}
+      />
+    );
+  }
+  return (
+    <>
+      <PageHeader title="Restaurants" description="Every organization on Dishpatch." />
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Organization</TableHead>
+            <TableHead>Branches</TableHead>
+            <TableHead>Members</TableHead>
+            <TableHead className="hidden sm:table-cell">Joined</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {organizations.data?.map((org) => (
+            <TableRow key={org.id}>
+              <TableCell className="font-medium">{org.name}</TableCell>
+              <TableCell>{org.branchCount}</TableCell>
+              <TableCell>{org.memberCount}</TableCell>
+              <TableCell className="hidden text-muted-foreground sm:table-cell">
+                {dateFormat.format(new Date(org.createdAt))}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </>
+  );
+}
+
+export function Restaurants() {
+  return (
+    <RequirePlatformRole roles={['platform_admin']}>
+      <List />
+    </RequirePlatformRole>
+  );
+}

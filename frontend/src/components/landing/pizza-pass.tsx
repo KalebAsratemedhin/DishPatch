@@ -237,7 +237,7 @@ export function PizzaPass() {
       >
         <div
           aria-hidden="true"
-          className="absolute inset-[6%] rounded-full bg-cream-deep shadow-[inset_0_-12px_40px_rgba(212,61,25,0.08)]"
+          className="absolute inset-[6%] rounded-full bg-cream-deep shadow-[inset_0_-12px_40px_rgba(156,61,34,0.08)]"
         />
         <div
           aria-hidden="true"

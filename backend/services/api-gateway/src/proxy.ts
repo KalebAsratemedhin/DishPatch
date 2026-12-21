@@ -1,5 +1,5 @@
 import type { ClientRequest } from 'node:http';
-import { getCorrelationId, type Logger } from '@dishpatch/common';
+import { getCorrelationId, signActor, type Logger } from '@dishpatch/common';
 import { HEADERS } from '@dishpatch/contracts';
 import type { Request, Response } from 'express';
 import { createProxyMiddleware } from 'http-proxy-middleware';
@@ -14,8 +14,9 @@ export interface ServiceProxyOptions {
 }
 
 /**
- * Forwards /api/<name>/* to the service (mount path stripped), adding the internal token and
- * correlation id. Any internal token sent by the client is overwritten.
+ * Forwards /api/<name>/* to the service (mount path stripped), adding the internal token,
+ * correlation id and signed actor. Internal tokens and actor headers sent by the client are
+ * overwritten or removed.
  */
 export function serviceProxy({
   name,
@@ -31,8 +32,23 @@ export function serviceProxy({
     proxyTimeout: timeoutMs,
     timeout: timeoutMs,
     on: {
-      proxyReq: (proxyReq: ClientRequest) => {
+      proxyReq: (proxyReq: ClientRequest, _req: Request, res: Response) => {
         proxyReq.setHeader(HEADERS.internalToken, internalToken);
+        // Only the gateway says who the caller is; credentials stop here.
+        for (const header of [
+          HEADERS.actor,
+          HEADERS.actorSignature,
+          HEADERS.apiKey,
+          'authorization',
+        ]) {
+          proxyReq.removeHeader(header);
+        }
+        const actor = res.locals.actor;
+        if (actor) {
+          const signed = signActor(actor, internalToken);
+          proxyReq.setHeader(HEADERS.actor, signed.header);
+          proxyReq.setHeader(HEADERS.actorSignature, signed.signature);
+        }
         const correlationId = getCorrelationId();
         if (correlationId) proxyReq.setHeader(HEADERS.correlationId, correlationId);
       },

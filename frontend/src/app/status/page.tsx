@@ -23,7 +23,7 @@ const areas = [
 export default function StatusPage() {
   return (
     <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-12">
-      <h1 className="text-3xl font-semibold tracking-tight">System status</h1>
+      <h1 className="font-display text-4xl font-semibold tracking-tight">System status</h1>
       <p className="mt-2 text-muted-foreground">Developer hub: app areas and API connectivity.</p>
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2">

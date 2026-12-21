@@ -1,12 +1,20 @@
-import { createApp, type Logger, type ReadinessCheck } from '@dishpatch/common';
-import { SERVICE } from './service.js';
+import { createApp, type Logger, type Mailer, type ReadinessCheck } from '@dishpatch/common';
+import type { Db } from './infra/db.js';
 import type { EventPublisher } from './infra/events.js';
-import { devRoutes } from './routes/dev.js';
+import { mountApiKeysModule, type ApiKeyCache } from './modules/api-keys/index.js';
+import { mountAuthModule, type AuthSettings, type SessionDenylist } from './modules/auth/index.js';
+import { devRoutes } from './modules/dev/dev.routes.js';
+import { SERVICE } from './service.js';
 
 export interface AppDeps {
   logger: Logger;
   internalToken: string;
+  db: Db;
   events: EventPublisher;
+  mailer: Mailer;
+  denylist: SessionDenylist;
+  apiKeyCache: ApiKeyCache;
+  settings: AuthSettings;
   readinessChecks?: Record<string, ReadinessCheck>;
   /** Enables /dev/* routes (never in production). */
   devRoutes?: boolean;
@@ -20,7 +28,8 @@ export function buildApp(deps: AppDeps) {
     readinessChecks: deps.readinessChecks,
     routes: (app) => {
       if (deps.devRoutes) app.use('/dev', devRoutes(deps.events));
-      // Module routers are mounted here, e.g. app.use('/organizations', organizationRoutes(...)).
+      mountAuthModule(app, deps);
+      mountApiKeysModule(app, deps.db, deps.apiKeyCache);
     },
   });
 }

@@ -32,3 +32,89 @@ model ProcessedEvent {
   @@id([consumer, eventId])
   @@map("processed_events")
 }
+
+enum PlatformRole {
+  platform_admin
+  ops_dispatcher
+  courier
+}
+
+model User {
+  id              String        @id @default(uuid()) @db.Uuid
+  /// Stored lowercased.
+  email           String        @unique
+  name            String
+  passwordHash    String        @map("password_hash")
+  /// Null for restaurant users: their roles come from organization memberships (merchant-service).
+  platformRole    PlatformRole? @map("platform_role")
+  emailVerifiedAt DateTime?     @map("email_verified_at") @db.Timestamptz
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  refreshTokens RefreshToken[]
+  emailTokens   EmailToken[]
+
+  @@map("users")
+}
+
+/// Rotating refresh tokens. Every token issued for one sign-in shares a sessionId; reusing a
+/// rotated-out token revokes the whole session.
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  sessionId String    @map("session_id") @db.Uuid
+  /// SHA-256 of the token; the token itself is never stored.
+  tokenHash String    @unique @map("token_hash")
+  userAgent String?   @map("user_agent")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz
+  /// Set when the token was revoked because it was rotated (not signed out).
+  rotatedAt DateTime? @map("rotated_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+enum EmailTokenPurpose {
+  verify_email
+  reset_password
+}
+
+/// Single-use tokens sent by email (verification, password reset).
+model EmailToken {
+  id        String            @id @default(uuid()) @db.Uuid
+  userId    String            @map("user_id") @db.Uuid
+  purpose   EmailTokenPurpose
+  tokenHash String            @unique @map("token_hash")
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  expiresAt DateTime          @map("expires_at") @db.Timestamptz
+  usedAt    DateTime?         @map("used_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@map("email_tokens")
+}
+
+/// Partner API keys, scoped to one organization. Shown once; only a hash is kept.
+model ApiKey {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  name           String
+  /// Public part of the key (dpk_<prefix>_<secret>), used to find it.
+  prefix         String    @unique
+  /// SHA-256 of the whole key.
+  keyHash        String    @map("key_hash")
+  scopes         String[]
+  createdById    String    @map("created_by_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  lastUsedAt     DateTime? @map("last_used_at") @db.Timestamptz
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz
+
+  @@index([organizationId])
+  @@map("api_keys")
+}

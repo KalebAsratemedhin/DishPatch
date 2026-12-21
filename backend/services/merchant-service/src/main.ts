@@ -1,11 +1,12 @@
-import { createRedis } from '@dishpatch/cache';
-import { createLogger, startServer } from '@dishpatch/common';
+import { cacheKey, createRedis, rateLimit, sharedKeys } from '@dishpatch/cache';
+import { createLogger, createMailer, startServer } from '@dishpatch/common';
 import { MessageBus, OutboxRelay } from '@dishpatch/messaging';
 import { buildApp } from './app.js';
 import { config, SERVICE } from './config.js';
 import { registerConsumers } from './consumers/index.js';
 import { createDb } from './infra/db.js';
 import { createEventPublisher } from './infra/events.js';
+import { createNominatimGeocoder } from './infra/geocoder.js';
 
 const logger = createLogger({
   service: SERVICE,
@@ -27,7 +28,33 @@ relay.start();
 const app = buildApp({
   logger,
   internalToken: config.INTERNAL_API_TOKEN,
+  db,
   events: createEventPublisher(db, relay),
+  geocoder: createNominatimGeocoder({
+    redis,
+    baseUrl: config.NOMINATIM_URL,
+    userAgent: config.GEOCODER_USER_AGENT,
+    logger,
+  }),
+  // 30 address lookups a minute per user; if Redis is down, allow (the geocoder still throttles).
+  lookupLimiter: {
+    allow: (userId) =>
+      rateLimit(redis, cacheKey('merchant', 'rate', 'geocode', userId), 30, 60)
+        .then((result) => result.allowed)
+        .catch(() => true),
+  },
+  mailer: createMailer({
+    brevoApiKey: config.BREVO_API_KEY,
+    from: { email: config.EMAIL_FROM, name: 'Dishpatch' },
+    logger,
+    logUnsent: config.NODE_ENV !== 'production',
+  }),
+  membershipCache: {
+    forget: async (userId, organizationId) => {
+      await redis.del(sharedKeys.membership(userId, organizationId));
+    },
+  },
+  appUrl: config.APP_URL,
   devRoutes: config.NODE_ENV !== 'production',
   readinessChecks: {
     database: () => db.$queryRaw`SELECT 1`,

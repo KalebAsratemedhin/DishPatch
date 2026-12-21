@@ -17,7 +17,7 @@ export function SystemStatus() {
           {isLoading ? null : isError ? (
             <Badge variant="destructive">unreachable</Badge>
           ) : (
-            <Badge>connected</Badge>
+            <Badge variant="success">connected</Badge>
           )}
         </CardTitle>
         <CardDescription>

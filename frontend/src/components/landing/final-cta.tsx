@@ -14,7 +14,7 @@ export function FinalCta() {
           Switch on delivery this week. We&apos;ll bring the couriers.
         </p>
         <Link
-          href="/sign-in"
+          href="/sign-up"
           className="group mt-10 inline-flex items-center gap-2 rounded-full bg-espresso px-8 py-4 font-semibold text-cream transition-colors hover:bg-black"
         >
           Get started

@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import { Placeholder } from '@/components/placeholder';
+import { SignInForm } from '@/components/auth/sign-in-form';
 
 export const metadata: Metadata = { title: 'Sign in' };
 
-export default function SignInPage() {
-  return <Placeholder title="Sign in" phase="Phase 1 (identity and access)" />;
+export default function Page() {
+  return <SignInForm />;
 }

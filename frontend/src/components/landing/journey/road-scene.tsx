@@ -96,10 +96,10 @@ export function RoadScene({ progress }: { progress: MotionValue<number> }) {
           <path
             key={i}
             d={`M${i * 12} 0h12v10a6 6 0 0 1-12 0Z`}
-            fill={i % 2 ? '#fff7ec' : '#f2542d'}
+            fill={i % 2 ? '#fff7ec' : '#b84a2b'}
           />
         ))}
-        <rect x="20" y="24" width="20" height="24" fill="#f6b33c" opacity="0.8" />
+        <rect x="20" y="24" width="20" height="24" fill="#dca54f" opacity="0.8" />
       </g>
 
       {/* Home */}

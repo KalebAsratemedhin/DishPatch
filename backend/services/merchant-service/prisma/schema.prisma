@@ -7,6 +7,8 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+  // One Postgres schema per module (public holds the outbox and processed events).
+  schemas  = ["public", "organization"]
 }
 
 /// Transactional outbox: events written with the change that produced them, published by the relay.
@@ -21,6 +23,7 @@ model OutboxEvent {
 
   @@index([publishedAt, createdAt])
   @@map("outbox_events")
+  @@schema("public")
 }
 
 /// Events already handled by a consumer (idempotent consumers).
@@ -31,4 +34,124 @@ model ProcessedEvent {
 
   @@id([consumer, eventId])
   @@map("processed_events")
+  @@schema("public")
+}
+
+// ---------------------------------------------------------------------------------------------
+// organization module: organizations, branches, service hours, memberships, invitations
+// ---------------------------------------------------------------------------------------------
+
+enum OrgRole {
+  org_owner
+  branch_manager
+  branch_staff
+
+  @@schema("organization")
+}
+
+model Organization {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  phone       String?
+  createdById String   @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  branches    Branch[]
+  memberships Membership[]
+  invitations Invitation[]
+
+  @@map("organizations")
+  @@schema("organization")
+}
+
+/// A branch is the unit that receives orders and gets couriers.
+model Branch {
+  id               String   @id @default(uuid()) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  name             String
+  addressLine1     String   @map("address_line1")
+  addressLine2     String?  @map("address_line2")
+  city             String
+  postalCode       String?  @map("postal_code")
+  country          String
+  latitude         Float
+  longitude        Float
+  deliveryRadiusKm Float    @map("delivery_radius_km")
+  phone            String?
+  /// IANA time zone; service hours are local to it.
+  timezone         String
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  serviceHours ServiceHours[]
+  memberships  Membership[]
+  invitations  Invitation[]
+
+  @@index([organizationId])
+  @@map("branches")
+  @@schema("organization")
+}
+
+/// Opening ranges per weekday (0 = Sunday), as local HH:MM.
+model ServiceHours {
+  id        String @id @default(uuid()) @db.Uuid
+  branchId  String @map("branch_id") @db.Uuid
+  dayOfWeek Int    @map("day_of_week")
+  opensAt   String @map("opens_at")
+  closesAt  String @map("closes_at")
+
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([branchId])
+  @@map("service_hours")
+  @@schema("organization")
+}
+
+/// A user's place in an organization. Owners have no branch (they see all of them).
+model Membership {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  /// identity-service user id.
+  userId         String   @map("user_id") @db.Uuid
+  /// Copied from the user when they joined, for team lists.
+  email          String
+  name           String
+  role           OrgRole
+  branchId       String?  @map("branch_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@map("memberships")
+  @@schema("organization")
+}
+
+/// A pending membership, accepted through an emailed link.
+model Invitation {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  email          String
+  role           OrgRole
+  branchId       String?   @map("branch_id") @db.Uuid
+  /// SHA-256 of the emailed token.
+  tokenHash      String    @unique @map("token_hash")
+  invitedById    String    @map("invited_by_id") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz
+  acceptedAt     DateTime? @map("accepted_at") @db.Timestamptz
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch       Branch?      @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@map("invitations")
+  @@schema("organization")
 }
