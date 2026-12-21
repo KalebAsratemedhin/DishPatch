@@ -1,5 +1,14 @@
 import type {
+  ChangeCustomerEmailBody,
+  ChangeCustomerPasswordBody,
+  CustomerAddress,
+  CustomerAddressBody,
   CustomerAuthResponse,
+  OrderReview,
+  RestaurantRatings,
+  RestaurantReviews,
+  RestaurantReviewsQuery,
+  ReviewBody,
   CustomerOrder,
   CustomerOrderPage,
   CustomerProfile,
@@ -63,7 +72,7 @@ const baseQuery: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> =
 export const storefrontApi = createApi({
   reducerPath: 'storefrontApi',
   baseQuery,
-  tagTypes: ['CustomerOrders', 'Profile'],
+  tagTypes: ['CustomerOrders', 'Addresses', 'Reviews'],
   endpoints: (build) => ({
     searchRestaurants: build.query<RestaurantSearchResult, RestaurantSearchQuery>({
       query: (params) => ({ url: '/merchant/public/restaurants', params }),
@@ -106,7 +115,7 @@ export const storefrontApi = createApi({
         // Signed out locally whatever the server says.
         await queryFulfilled.catch(() => undefined);
         rememberSession(false);
-        dispatch(signedOut());
+        dispatch(signedOut({ byUser: true }));
         dispatch(storefrontApi.util.resetApiState());
       },
     }),
@@ -116,6 +125,80 @@ export const storefrontApi = createApi({
         const { data } = await queryFulfilled;
         dispatch(profileUpdated(data));
       },
+    }),
+
+    changeEmail: build.mutation<CustomerProfile, ChangeCustomerEmailBody>({
+      query: (body) => ({ url: '/identity/customer/me/email', method: 'PUT', body }),
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        const { data } = await queryFulfilled;
+        dispatch(profileUpdated(data));
+      },
+    }),
+    changePassword: build.mutation<void, ChangeCustomerPasswordBody>({
+      query: (body) => ({ url: '/identity/customer/me/password', method: 'PUT', body }),
+    }),
+    signOutOtherDevices: build.mutation<void, void>({
+      query: () => ({ url: '/identity/customer/me/sessions/end-others', method: 'POST' }),
+    }),
+    deleteAccount: build.mutation<void, { password: string }>({
+      query: (body) => ({ url: '/identity/customer/me/delete', method: 'POST', body }),
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        await queryFulfilled;
+        rememberSession(false);
+        dispatch(signedOut({ byUser: true }));
+        dispatch(storefrontApi.util.resetApiState());
+      },
+    }),
+
+    addresses: build.query<CustomerAddress[], void>({
+      query: () => '/identity/customer/me/addresses',
+      providesTags: ['Addresses'],
+    }),
+    addAddress: build.mutation<CustomerAddress, CustomerAddressBody>({
+      query: (body) => ({ url: '/identity/customer/me/addresses', method: 'POST', body }),
+      invalidatesTags: ['Addresses'],
+    }),
+    updateAddress: build.mutation<CustomerAddress, CustomerAddressBody & { id: string }>({
+      query: ({ id, ...body }) => ({
+        url: `/identity/customer/me/addresses/${id}`,
+        method: 'PUT',
+        body,
+      }),
+      invalidatesTags: ['Addresses'],
+    }),
+    removeAddress: build.mutation<void, string>({
+      query: (id) => ({ url: `/identity/customer/me/addresses/${id}`, method: 'DELETE' }),
+      invalidatesTags: ['Addresses'],
+    }),
+
+    restaurantReviews: build.query<
+      RestaurantReviews,
+      RestaurantReviewsQuery & { restaurantId: string }
+    >({
+      query: ({ restaurantId, ...params }) => ({
+        url: `/order/public/restaurants/${restaurantId}/reviews`,
+        params,
+      }),
+      providesTags: ['Reviews'],
+    }),
+    ratings: build.query<RestaurantRatings, string[]>({
+      query: (ids) => ({
+        url: '/order/public/ratings',
+        params: { ids: [...ids].sort().join(',') },
+      }),
+      providesTags: ['Reviews'],
+    }),
+    reviewOrder: build.mutation<OrderReview, ReviewBody & { orderId: string }>({
+      query: ({ orderId, ...body }) => ({
+        url: `/order/customer/orders/${orderId}/review`,
+        method: 'PUT',
+        body,
+      }),
+      invalidatesTags: (_r, _e, { orderId }) => [
+        'Reviews',
+        'CustomerOrders',
+        { type: 'CustomerOrders', id: orderId },
+      ],
     }),
 
     myOrders: build.query<CustomerOrderPage, { cursor?: string }>({
@@ -139,4 +222,15 @@ export const {
   useUpdateProfileMutation,
   useMyOrdersQuery,
   useMyOrderQuery,
+  useChangeEmailMutation,
+  useChangePasswordMutation,
+  useSignOutOtherDevicesMutation,
+  useDeleteAccountMutation,
+  useAddressesQuery,
+  useAddAddressMutation,
+  useUpdateAddressMutation,
+  useRemoveAddressMutation,
+  useRestaurantReviewsQuery,
+  useRatingsQuery,
+  useReviewOrderMutation,
 } = storefrontApi;

@@ -4,12 +4,13 @@ import { Skeleton } from '@dishpatch/ui/components/skeleton';
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchRestaurantsQuery } from '@/store';
-import { RestaurantCard } from './restaurant-card';
+import { RestaurantCard, useRatings } from './restaurant-card';
 
 /** A few listed places, open ones first. Hidden until there is something to show. */
 export function Featured() {
   const results = useSearchRestaurantsQuery({ limit: 6 });
   const restaurants = results.data?.restaurants ?? [];
+  const ratings = useRatings(restaurants);
   if (results.isLoading) {
     return (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -31,7 +32,7 @@ export function Featured() {
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {restaurants.map((r) => (
           <li key={r.branchId}>
-            <RestaurantCard restaurant={r} />
+            <RestaurantCard restaurant={r} rating={ratings[r.restaurantId]} />
           </li>
         ))}
       </ul>

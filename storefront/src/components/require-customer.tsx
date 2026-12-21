@@ -11,10 +11,10 @@ export function RequireCustomer({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   useEffect(() => {
-    if (session.status === 'guest') {
-      router.replace(`/sign-in?next=${encodeURIComponent(pathname)}`);
-    }
-  }, [session.status, pathname, router]);
+    if (session.status !== 'guest') return;
+    // Signing out (or closing the account) here goes home; otherwise, sign in and come back.
+    router.replace(session.byUser ? '/' : `/sign-in?next=${encodeURIComponent(pathname)}`);
+  }, [session.status, session.byUser, pathname, router]);
   if (session.status !== 'signed-in') return <FullPageSpinner label="Checking your account" />;
   return <>{children}</>;
 }

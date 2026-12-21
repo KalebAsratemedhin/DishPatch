@@ -112,6 +112,10 @@ export function presentMenu(menu: BranchMenu, at: Date): PublicMenu {
   return {
     branchId: menu.branch.id,
     branchName: menu.branch.name,
+    restaurantId: menu.branch.organizationId,
+    restaurantName: menu.branch.organizationName,
+    address: menu.branch.address,
+    phone: menu.branch.phone,
     timezone: menu.branch.timezone,
     acceptingOrders: menu.branch.active,
     openNow: menu.branch.active && isWithin(menu.branch.serviceHours, now),

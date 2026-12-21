@@ -11,7 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@dishpatch/ui/components/dropdown-menu';
 import { cn } from '@dishpatch/ui/lib/utils';
-import { ChevronDown, Compass, LogOut, Receipt, UserRound } from 'lucide-react';
+import { ChevronDown, Compass, LogOut, MapPin, Receipt, Settings } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useSession, useSignOutMutation } from '@/store';
@@ -21,7 +21,7 @@ import { Brand } from './brand';
 export function SiteHeader() {
   const pathname = usePathname();
   return (
-    <header className="bg-espresso text-cream">
+    <header className="sticky top-0 z-40 border-b border-cream/10 bg-espresso/95 text-cream backdrop-blur-md">
       <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-2 px-5 sm:px-8">
         <Link href="/" aria-label="Dishpatch home" className="mr-2 rounded-lg">
           <Brand />
@@ -109,8 +109,11 @@ function Account() {
         <DropdownMenuItem onClick={() => router.push('/account')}>
           <Receipt /> Your orders
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => router.push('/account#details')}>
-          <UserRound /> Your details
+        <DropdownMenuItem onClick={() => router.push('/account/addresses')}>
+          <MapPin /> Addresses
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => router.push('/account/settings')}>
+          <Settings /> Account settings
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => router.push('/discover')} className="sm:hidden">
           <Compass /> Discover

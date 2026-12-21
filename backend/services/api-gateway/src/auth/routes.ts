@@ -22,11 +22,14 @@ const PUBLIC_ROUTES: RouteRule[] = [
   { method: 'GET', path: /^\/merchant\/public\/branches\/[^/]+\/menu$/ },
   // The ordering API for restaurants' own websites and apps.
   { method: 'POST', path: /^\/order\/public\/branches\/[^/]+\/orders$/ },
+  // Restaurant ratings and reviews.
+  { method: 'GET', path: /^\/order\/public\/ratings$/ },
+  { method: 'GET', path: /^\/order\/public\/restaurants\/[^/]+\/reviews$/ },
 ];
 
 /** Credential endpoints: rate-limited harder per IP (password guessing, email flooding). */
 export const CREDENTIAL_ROUTES =
-  /^\/identity\/(auth\/(register|login|password\/forgot|password\/reset)|customer\/auth\/(register|login))$/;
+  /^\/identity\/(auth\/(register|login|password\/forgot|password\/reset)|customer\/auth\/(register|login)|customer\/me\/(email|password|delete))$/;
 
 /**
  * What a signed-in customer may call, besides public routes (where their token, when sent, links
@@ -35,7 +38,14 @@ export const CREDENTIAL_ROUTES =
 const CUSTOMER_ROUTES: RouteRule[] = [
   { method: 'GET', path: /^\/identity\/customer\/me$/ },
   { method: 'PATCH', path: /^\/identity\/customer\/me$/ },
+  { method: 'PUT', path: /^\/identity\/customer\/me\/(email|password)$/ },
+  { method: 'POST', path: /^\/identity\/customer\/me\/(delete|sessions\/end-others)$/ },
+  { method: 'GET', path: /^\/identity\/customer\/me\/addresses$/ },
+  { method: 'POST', path: /^\/identity\/customer\/me\/addresses$/ },
+  { method: 'PUT', path: /^\/identity\/customer\/me\/addresses\/[^/]+$/ },
+  { method: 'DELETE', path: /^\/identity\/customer\/me\/addresses\/[^/]+$/ },
   { method: 'GET', path: /^\/order\/customer\/orders(\/[^/]+)?$/ },
+  { method: 'PUT', path: /^\/order\/customer\/orders\/[^/]+\/review$/ },
 ];
 
 /** What each API key scope opens. API keys can call nothing else. */

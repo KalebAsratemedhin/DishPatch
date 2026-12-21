@@ -9,7 +9,7 @@ export interface MenuCache {
 /** Long enough to absorb traffic; writes invalidate explicitly, so freshness doesn't rely on it. */
 const TTL_SECONDS = 600;
 
-export const menuKey = (branchId: string) => cacheKey('merchant', 'menu', branchId);
+export const menuKey = (branchId: string) => cacheKey('merchant', 'menu', 'v2', branchId);
 
 export function createRedisMenuCache(redis: Redis): MenuCache {
   return {

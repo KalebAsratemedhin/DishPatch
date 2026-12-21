@@ -231,6 +231,10 @@ export interface PublicMenuCategory {
 export interface PublicMenu {
   branchId: string;
   branchName: string;
+  restaurantId: string;
+  restaurantName: string;
+  address: { line1: string; city: string; postalCode: string | null; country: string };
+  phone: string | null;
   timezone: string;
   /** Taking orders at all (not paused). */
   acceptingOrders: boolean;
@@ -303,6 +307,8 @@ export type RestaurantSearchQuery = z.input<typeof restaurantSearchQuery>;
 /** One branch of a listed restaurant, as discovery shows it. */
 export interface PublicRestaurant {
   branchId: string;
+  /** The organization: ratings and reviews are per restaurant. */
+  restaurantId: string;
   /** The organization's name (the brand). */
   restaurantName: string;
   branchName: string;

@@ -18,7 +18,18 @@ const ALLOWED: { method: string; path: RegExp; cookies?: true }[] = [
   },
   { method: 'GET', path: /^\/identity\/customer\/me$/ },
   { method: 'PATCH', path: /^\/identity\/customer\/me$/ },
+  { method: 'PUT', path: /^\/identity\/customer\/me\/(email|password)$/ },
+  { method: 'POST', path: /^\/identity\/customer\/me\/sessions\/end-others$/ },
+  // Closing the account also clears the refresh cookie.
+  { method: 'POST', path: /^\/identity\/customer\/me\/delete$/, cookies: true },
+  { method: 'GET', path: /^\/identity\/customer\/me\/addresses$/ },
+  { method: 'POST', path: /^\/identity\/customer\/me\/addresses$/ },
+  { method: 'PUT', path: new RegExp(`^/identity/customer/me/addresses/${UUID}$`, 'i') },
+  { method: 'DELETE', path: new RegExp(`^/identity/customer/me/addresses/${UUID}$`, 'i') },
   { method: 'GET', path: new RegExp(`^/order/customer/orders(/${UUID})?$`, 'i') },
+  { method: 'PUT', path: new RegExp(`^/order/customer/orders/${UUID}/review$`, 'i') },
+  { method: 'GET', path: /^\/order\/public\/ratings$/ },
+  { method: 'GET', path: new RegExp(`^/order/public/restaurants/${UUID}/reviews$`, 'i') },
 ];
 
 /** Request headers passed on to the gateway; cookies only to the customer auth routes. */
@@ -65,7 +76,7 @@ async function proxy(req: NextRequest, { params }: { params: Promise<{ path?: st
     upstream = await fetch(`${base}/api${route}${req.nextUrl.search}`, {
       method: req.method,
       headers,
-      body: req.method === 'GET' ? undefined : await req.arrayBuffer(),
+      body: req.method === 'GET' || req.method === 'DELETE' ? undefined : await req.arrayBuffer(),
       redirect: 'manual',
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -87,4 +98,4 @@ async function proxy(req: NextRequest, { params }: { params: Promise<{ path?: st
   return new Response(upstream.body, { status: upstream.status, headers: out });
 }
 
-export { proxy as GET, proxy as PATCH, proxy as POST };
+export { proxy as DELETE, proxy as GET, proxy as PATCH, proxy as POST, proxy as PUT };

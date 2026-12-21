@@ -8,7 +8,7 @@ import { Clock, LocateFixed, MapPin, Search, Store, X } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchRestaurantsQuery } from '@/store';
-import { RestaurantCard } from './restaurant-card';
+import { RestaurantCard, useRatings } from './restaurant-card';
 
 type Locating = 'idle' | 'locating' | 'denied' | 'unavailable';
 
@@ -101,6 +101,7 @@ export function Discover() {
     limit: 50,
   });
   const restaurants = results.data?.restaurants ?? [];
+  const ratings = useRatings(restaurants);
 
   const chip =
     'inline-flex h-10 items-center gap-2 rounded-xl border border-cream/25 px-4 text-sm font-medium text-cream hover:bg-cream/10 disabled:opacity-60';
@@ -219,7 +220,7 @@ export function Discover() {
           >
             {restaurants.map((r) => (
               <li key={r.branchId}>
-                <RestaurantCard restaurant={r} />
+                <RestaurantCard restaurant={r} rating={ratings[r.restaurantId]} />
               </li>
             ))}
           </ul>

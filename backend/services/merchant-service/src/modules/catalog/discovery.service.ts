@@ -115,6 +115,7 @@ export function createDiscoveryService({
         const image = photo.get(branch.organizationId);
         return {
           branchId: branch.id,
+          restaurantId: branch.organizationId,
           restaurantName: branch.organizationName,
           branchName: branch.name,
           address: branch.address,

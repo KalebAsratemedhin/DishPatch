@@ -42,6 +42,12 @@ describe('customer routes', () => {
     expect(customerMayCall('GET', '/order/customer/orders')).toBe(true);
     expect(customerMayCall('GET', `/order/customer/orders/${BRANCH}`)).toBe(true);
     expect(customerMayCall('POST', `/order/public/branches/${BRANCH}/orders`)).toBe(true);
+    expect(customerMayCall('PUT', '/identity/customer/me/password')).toBe(true);
+    expect(customerMayCall('DELETE', `/identity/customer/me/addresses/${BRANCH}`)).toBe(true);
+    expect(customerMayCall('PUT', `/order/customer/orders/${BRANCH}/review`)).toBe(true);
+    expect(isPublicRoute('GET', `/order/public/restaurants/${BRANCH}/reviews`)).toBe(true);
+    expect(isPublicRoute('GET', '/order/public/ratings')).toBe(true);
+    expect(customerMayCall('DELETE', `/order/customer/orders/${BRANCH}/review`)).toBe(false);
     expect(customerMayCall('GET', '/order/orders')).toBe(false);
     expect(customerMayCall('GET', '/merchant/branches')).toBe(false);
     expect(customerMayCall('GET', '/identity/me')).toBe(false);

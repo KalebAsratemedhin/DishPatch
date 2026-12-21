@@ -1,10 +1,26 @@
-import type { PublicRestaurant } from '@dishpatch/contracts';
+'use client';
+
+import type { PublicRestaurant, RatingSummary } from '@dishpatch/contracts';
 import { cn } from '@dishpatch/ui/lib/utils';
 import { Bike, ImageIcon, MapPin, ShoppingBag } from 'lucide-react';
 import Link from 'next/link';
+import { useRatingsQuery } from '@/store';
+import { RatingPill } from './stars';
+
+/** Ratings for a list of restaurants, in one request. */
+export function useRatings(restaurants: PublicRestaurant[]) {
+  const ids = [...new Set(restaurants.map((r) => r.restaurantId))];
+  return useRatingsQuery(ids, { skip: ids.length === 0 }).data?.ratings ?? {};
+}
 
 /** A restaurant branch in discovery: opens its ordering page. */
-export function RestaurantCard({ restaurant: r }: { restaurant: PublicRestaurant }) {
+export function RestaurantCard({
+  restaurant: r,
+  rating,
+}: {
+  restaurant: PublicRestaurant;
+  rating?: RatingSummary;
+}) {
   const [label, tone] = !r.acceptingOrders
     ? ['Not taking orders', 'bg-warning/15 text-warning']
     : r.openNow
@@ -21,11 +37,18 @@ export function RestaurantCard({ restaurant: r }: { restaurant: PublicRestaurant
       )}
     >
       {r.image ? (
-        // eslint-disable-next-line @next/next/no-img-element -- Cloudinary resizes it
-        <img src={r.image.url} alt="" className="aspect-[16/9] w-full object-cover" />
+        <span className="block overflow-hidden">
+          {/* eslint-disable-next-line @next/next/no-img-element -- Cloudinary resizes it */}
+          <img
+            src={r.image.url}
+            alt=""
+            className="aspect-[16/9] w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+          />
+        </span>
       ) : (
-        <span className="flex aspect-[16/9] w-full items-center justify-center bg-muted text-muted-foreground/40">
-          <ImageIcon className="size-7" />
+        <span className="flex aspect-[16/9] w-full items-center justify-center bg-[radial-gradient(circle_at_30%_20%,var(--color-cream),var(--color-muted))] font-heading text-5xl font-semibold text-espresso/15">
+          {r.restaurantName[0]}
+          <ImageIcon className="sr-only" />
         </span>
       )}
       <div className="flex flex-1 flex-col gap-2 p-4">
@@ -43,6 +66,7 @@ export function RestaurantCard({ restaurant: r }: { restaurant: PublicRestaurant
             {label}
           </span>
         </div>
+        <RatingPill rating={rating} />
         {r.dishes.length > 0 && <p className="line-clamp-1 text-sm">{r.dishes.join(' · ')}</p>}
         <p className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs text-muted-foreground">
           {r.distanceKm !== null && (

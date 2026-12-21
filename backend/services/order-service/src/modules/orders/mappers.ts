@@ -7,7 +7,14 @@ import type {
   OrderLineOption,
   OrderActorKind,
 } from '@dishpatch/contracts';
-import type { Order, OrderItem, OrderTransition } from '../../generated/prisma/client.js';
+import type {
+  DishRating,
+  Order,
+  OrderItem,
+  OrderTransition,
+  Review,
+} from '../../generated/prisma/client.js';
+import { isReviewable, toOrderReview } from '../reviews/reviews.js';
 
 export type OrderWithItems = Order & { items: OrderItem[] };
 
@@ -67,7 +74,11 @@ const WITH_REASON = new Set(['rejected', 'cancelled', 'failed']);
 
 /** An order as its customer sees it: no staff notes, just the steps (and why, if it stopped). */
 export const toCustomerOrder = (
-  order: OrderWithItems & { history: OrderTransition[] },
+  order: OrderWithItems & {
+    history: OrderTransition[];
+    review: (Review & { dishes: DishRating[] }) | null;
+  },
+  now = new Date(),
 ): CustomerOrder => {
   const dto = toOrder(order);
   return {
@@ -93,5 +104,7 @@ export const toCustomerOrder = (
         at: row.createdAt.toISOString(),
         reason: WITH_REASON.has(row.toStatus) ? row.note : null,
       })),
+    review: order.review ? toOrderReview(order.review) : null,
+    reviewable: isReviewable(order, now),
   };
 };

@@ -70,6 +70,72 @@ export interface CustomerAuthResponse {
   customer: CustomerProfile;
 }
 
+/** Account security: each needs the current password. */
+export const changeCustomerEmailBody = z.object({
+  email: emailSchema,
+  password: z.string().min(1, 'Enter your password').max(128),
+});
+export type ChangeCustomerEmailBody = z.input<typeof changeCustomerEmailBody>;
+
+export const changeCustomerPasswordBody = z
+  .object({
+    currentPassword: z.string().min(1, 'Enter your current password').max(128),
+    newPassword: passwordSchema,
+  })
+  .refine((body) => body.currentPassword !== body.newPassword, {
+    message: 'Choose a password you haven’t used here',
+    path: ['newPassword'],
+  });
+export type ChangeCustomerPasswordBody = z.input<typeof changeCustomerPasswordBody>;
+
+export const deleteCustomerBody = z.object({
+  password: z.string().min(1, 'Enter your password').max(128),
+});
+export type DeleteCustomerBody = z.input<typeof deleteCustomerBody>;
+
+/** A customer's saved delivery address. */
+const optional = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((value) => value || null);
+
+export const customerAddressBody = z.object({
+  label: z.string().trim().min(1, 'Name this address, e.g. Home').max(40),
+  line1: z.string().trim().min(1, 'Enter the street address').max(200),
+  line2: optional(200),
+  city: z.string().trim().min(1, 'Enter the city').max(100),
+  postalCode: optional(20),
+  country: z.string().trim().min(2, 'Enter the country').max(100),
+  /** For the courier: floor, door code, landmarks. */
+  instructions: optional(300),
+  location: z
+    .object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) })
+    .nullish()
+    .transform((value) => value ?? null),
+  /** Make this the address checkout picks first. */
+  isDefault: z.boolean().optional(),
+});
+export type CustomerAddressBody = z.input<typeof customerAddressBody>;
+
+export interface CustomerAddress {
+  id: string;
+  label: string;
+  line1: string;
+  line2: string | null;
+  city: string;
+  postalCode: string | null;
+  country: string;
+  instructions: string | null;
+  location: { lat: number; lng: number } | null;
+  isDefault: boolean;
+}
+
+/** At most this many saved addresses per customer. */
+export const MAX_CUSTOMER_ADDRESSES = 10;
+
 export const createApiKeyBody = z.object({
   name: z.string().trim().min(1, 'Name the key').max(80),
   scopes: z.array(z.enum(API_KEY_SCOPES)).min(1, 'Pick at least one scope'),

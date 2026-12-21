@@ -382,13 +382,13 @@ export function createOrdersService({
               }
             : {}),
         },
-        include: { items: true, history: true },
+        include: { items: true, history: true, review: { include: { dishes: true } } },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: query.limit + 1,
       });
       const page = rows.slice(0, query.limit);
       return {
-        orders: page.map(toCustomerOrder),
+        orders: page.map((order) => toCustomerOrder(order, now())),
         nextCursor: rows.length > query.limit ? encodeCursor(page.at(-1)!) : null,
       };
     },
@@ -397,10 +397,10 @@ export function createOrdersService({
     async getForCustomer(customerId: string, orderId: string): Promise<CustomerOrder> {
       const order = await db.order.findFirst({
         where: { id: orderId, customerId },
-        include: { items: true, history: true },
+        include: { items: true, history: true, review: { include: { dishes: true } } },
       });
       if (!order) throw new NotFoundError('Order not found');
-      return toCustomerOrder(order);
+      return toCustomerOrder(order, now());
     },
 
     async list(tenant: Tenant, query: z.output<typeof listOrdersQuery>): Promise<OrderPage> {

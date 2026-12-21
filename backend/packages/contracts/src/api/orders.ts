@@ -282,9 +282,102 @@ export interface CustomerOrder {
   createdAt: string;
   /** Status changes in order; `reason` only for rejections, cancellations and failures. */
   timeline: { status: OrderStatus; at: string; reason: string | null }[];
+  /** The customer's review of this order, if they left one. */
+  review: OrderReview | null;
+  /** Whether it can be reviewed (or the review changed): delivered or collected. */
+  reviewable: boolean;
 }
 
 export interface CustomerOrderPage {
   orders: CustomerOrder[];
   nextCursor: string | null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reviews: a customer rates the restaurant (with an optional written review) and the dishes of an
+// order they received. One review per order; it can be changed later.
+// ---------------------------------------------------------------------------------------------
+
+const stars = z
+  .number({ error: 'Pick a rating' })
+  .int()
+  .min(1, 'Pick a rating')
+  .max(5, 'Pick a rating');
+
+export const reviewBody = z.object({
+  rating: stars,
+  comment: z
+    .string()
+    .trim()
+    .max(1000, 'Keep it under 1000 characters')
+    .nullish()
+    .transform((value) => value || null),
+  dishes: z
+    .array(z.object({ itemId: z.uuid(), rating: stars }))
+    .max(100)
+    .default([])
+    .refine((dishes) => new Set(dishes.map((d) => d.itemId)).size === dishes.length, {
+      message: 'Rate each dish once',
+    }),
+});
+export type ReviewBody = z.input<typeof reviewBody>;
+
+export interface OrderReview {
+  rating: number;
+  comment: string | null;
+  dishes: { itemId: string; name: string; rating: number }[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RatingSummary {
+  /** Mean of the ratings, one decimal. */
+  average: number;
+  count: number;
+}
+
+/** A review as anyone sees it: the author is a first name and initial. */
+export interface PublicReview {
+  id: string;
+  rating: number;
+  comment: string | null;
+  author: string;
+  branchName: string | null;
+  /** Dishes from the order the author rated, best first. */
+  dishes: { name: string; rating: number }[];
+  createdAt: string;
+}
+
+export const restaurantReviewsQuery = z.object({
+  cursor: z.string().max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(10),
+  /** Only reviews with a written comment. */
+  withComments: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((value) => value === 'true'),
+});
+export type RestaurantReviewsQuery = z.input<typeof restaurantReviewsQuery>;
+
+export interface RestaurantReviews {
+  /** null until the restaurant has a rating. */
+  summary: (RatingSummary & { distribution: [number, number, number, number, number] }) | null;
+  /** By menu item id. */
+  dishes: Record<string, RatingSummary>;
+  reviews: PublicReview[];
+  nextCursor: string | null;
+}
+
+export const restaurantRatingsQuery = z.object({
+  ids: z
+    .string()
+    .max(50 * 37)
+    .transform((value) => [...new Set(value.split(',').filter(Boolean))])
+    .pipe(z.array(z.uuid()).max(50)),
+});
+export type RestaurantRatingsQuery = z.input<typeof restaurantRatingsQuery>;
+
+/** Restaurant (organization) ratings by id; restaurants without one are left out. */
+export interface RestaurantRatings {
+  ratings: Record<string, RatingSummary>;
 }

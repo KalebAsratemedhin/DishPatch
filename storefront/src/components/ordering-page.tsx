@@ -2,6 +2,8 @@
 
 import {
   publicOrderBody,
+  type CustomerAddress,
+  type RatingSummary,
   type CartProblem,
   type Fulfillment,
   type PlacedOrder,
@@ -14,10 +16,12 @@ import {
   Clock,
   ImageIcon,
   Mail,
+  MapPin,
   Minus,
   Phone,
   Plus,
   ShoppingBag,
+  Sparkles,
   Trash2,
   User,
 } from 'lucide-react';
@@ -37,7 +41,16 @@ import { errorCode, errorDetails, errorMessage, errorStatus } from '@dishpatch/u
 import { validate, type FieldErrors } from '@dishpatch/ui/lib/form';
 import { formatMoney } from '@dishpatch/ui/lib/money';
 import { cn } from '@dishpatch/ui/lib/utils';
-import { useGetMenuQuery, usePlaceOrderMutation, useSession } from '@/store';
+import {
+  useAddAddressMutation,
+  useAddressesQuery,
+  useGetMenuQuery,
+  usePlaceOrderMutation,
+  useRestaurantReviewsQuery,
+  useSession,
+} from '@/store';
+import { RestaurantReviews } from './restaurant-reviews';
+import { RatingPill } from './stars';
 
 /** What the cart keeps between visits: ids only, re-read against the live menu. */
 interface SavedLine {
@@ -108,13 +121,21 @@ function Storefront({ menu, refetch }: { menu: PublicMenu; refetch: () => void }
   const [open, setOpen] = useState<PublicMenuItem | null>(null);
   const [checkout, setCheckout] = useState(false);
   const [placed, setPlaced] = useState<PlacedOrder | null>(null);
+  const reviews = useRestaurantReviewsQuery({ restaurantId: menu.restaurantId });
+  const dishRatings = reviews.data?.dishes ?? {};
+  // The best-rated dishes on today's menu (two ratings or more).
+  const favourites = [...items.values()]
+    .filter((item) => item.availableNow && (dishRatings[item.id]?.count ?? 0) >= 2)
+    .sort((a, b) => dishRatings[b.id]!.average - dishRatings[a.id]!.average)
+    .slice(0, 4);
+  const photos = [...items.values()].flatMap((item) => (item.image ? [item.image.url] : []));
 
   useEffect(() => {
     localStorage.setItem(cartKey(menu.branchId), JSON.stringify(saved));
   }, [menu.branchId, saved]);
   useEffect(() => {
-    document.title = `Order from ${menu.branchName}`;
-  }, [menu.branchName]);
+    document.title = `${menu.restaurantName} · Order online`;
+  }, [menu.restaurantName]);
 
   // Lines whose dish has left the menu drop out; sold-out ones stay so the customer sees why.
   const lines: Line[] = saved.flatMap((l) => {
@@ -149,7 +170,7 @@ function Storefront({ menu, refetch }: { menu: PublicMenu; refetch: () => void }
     return (
       <Confirmation
         order={placed}
-        branchName={menu.branchName}
+        branchName={menu.restaurantName}
         onAgain={() => {
           setPlaced(null);
           window.scrollTo({ top: 0 });
@@ -160,32 +181,90 @@ function Storefront({ menu, refetch }: { menu: PublicMenu; refetch: () => void }
 
   return (
     <div className="flex flex-1 flex-col bg-background">
-      <header className="bg-espresso text-cream">
-        <div className="mx-auto w-full max-w-6xl px-5 pt-10 pb-8 sm:px-8">
-          <p className="text-xs tracking-[0.2em] text-cream/60 uppercase">Order from</p>
-          <h1 className="mt-1 font-heading text-4xl font-semibold">{menu.branchName}</h1>
-          <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-            <OpenChip menu={menu} />
-            <span className="text-cream/60">Pickup or delivery · prices in {menu.currency}</span>
-          </p>
+      <header className="relative overflow-hidden bg-espresso text-cream">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -top-24 -right-24 size-96 rounded-full bg-[#e07a5c]/20 blur-3xl"
+        />
+        <div className="relative mx-auto grid w-full max-w-6xl items-end gap-8 px-5 pt-10 pb-10 sm:px-8 lg:grid-cols-[1fr_auto]">
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-2 text-sm">
+              <OpenChip menu={menu} />
+              {reviews.data?.summary && (
+                <a href="#reviews" className="rounded-md hover:underline">
+                  <RatingPill rating={reviews.data.summary} onDark />
+                </a>
+              )}
+            </p>
+            <h1 className="mt-3 font-heading text-4xl leading-tight font-semibold text-balance sm:text-5xl">
+              {menu.restaurantName}
+            </h1>
+            <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-cream/75">
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="size-4" />
+                {menu.branchName.toLowerCase() !== menu.restaurantName.toLowerCase() &&
+                  `${menu.branchName} · `}
+                {menu.address.line1}, {menu.address.city}
+              </span>
+              {menu.phone && (
+                <a
+                  href={`tel:${menu.phone.replace(/\s+/g, '')}`}
+                  className="inline-flex items-center gap-1.5 hover:text-cream"
+                >
+                  <Phone className="size-4" /> {menu.phone}
+                </a>
+              )}
+              <span className="inline-flex items-center gap-1.5">
+                <Bike className="size-4" /> Pickup or delivery
+              </span>
+            </p>
+          </div>
+          {photos.length >= 2 && (
+            <div aria-hidden className="hidden gap-2 lg:flex">
+              {photos.slice(0, 3).map((url, i) => (
+                // eslint-disable-next-line @next/next/no-img-element -- Cloudinary resizes it
+                <img
+                  key={url}
+                  src={url}
+                  alt=""
+                  className={cn(
+                    'h-36 w-28 rounded-2xl object-cover shadow-[0_20px_40px_-20px_rgb(0_0_0/0.6)] ring-1 ring-cream/10',
+                    i === 1 && '-translate-y-4',
+                  )}
+                />
+              ))}
+            </div>
+          )}
         </div>
       </header>
 
-      {menu.categories.length > 1 && (
-        <nav className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur-sm">
-          <div className="mx-auto flex w-full max-w-6xl gap-1.5 overflow-x-auto px-5 py-3 [scrollbar-width:none] sm:px-8">
-            {menu.categories.map((c) => (
-              <a
-                key={c.id}
-                href={`#cat-${c.id}`}
-                className="h-8 shrink-0 rounded-lg px-3 text-sm leading-8 whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                {c.name}
-              </a>
-            ))}
-          </div>
-        </nav>
-      )}
+      <nav className="sticky top-16 z-20 border-b bg-background/95 backdrop-blur-sm">
+        <div className="mx-auto flex w-full max-w-6xl gap-1.5 overflow-x-auto px-5 py-3 [scrollbar-width:none] sm:px-8">
+          {favourites.length > 0 && (
+            <a
+              href="#favourites"
+              className="h-8 shrink-0 rounded-lg px-3 text-sm leading-8 whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              Favourites
+            </a>
+          )}
+          {menu.categories.map((c) => (
+            <a
+              key={c.id}
+              href={`#cat-${c.id}`}
+              className="h-8 shrink-0 rounded-lg px-3 text-sm leading-8 whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              {c.name}
+            </a>
+          ))}
+          <a
+            href="#reviews"
+            className="ml-auto h-8 shrink-0 rounded-lg px-3 text-sm leading-8 whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            Reviews
+          </a>
+        </div>
+      </nav>
 
       <main className="mx-auto grid w-full max-w-6xl flex-1 items-start gap-8 px-5 py-8 pb-28 sm:px-8 lg:grid-cols-[1fr_22rem] lg:pb-12">
         <div className="grid gap-10">
@@ -199,8 +278,45 @@ function Storefront({ menu, refetch }: { menu: PublicMenu; refetch: () => void }
           {menu.categories.length === 0 && (
             <p className="py-16 text-center text-muted-foreground">Nothing on the menu here yet.</p>
           )}
+          {favourites.length > 0 && (
+            <section id="favourites" className="scroll-mt-32">
+              <h2 className="mb-4 flex items-center gap-2 font-heading text-2xl font-semibold">
+                <Sparkles className="size-5 text-saffron" /> Customer favourites
+              </h2>
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                {favourites.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setOpen(item)}
+                    className="group grid content-start gap-2 rounded-2xl text-left focus-visible:ring-4 focus-visible:ring-primary/20 focus-visible:outline-none"
+                  >
+                    {item.image ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- Cloudinary resizes it
+                      <img
+                        src={item.image.url}
+                        alt=""
+                        className="aspect-square w-full rounded-2xl object-cover transition-transform group-hover:scale-[1.02]"
+                      />
+                    ) : (
+                      <span className="flex aspect-square w-full items-center justify-center rounded-2xl bg-muted text-muted-foreground/40">
+                        <ImageIcon className="size-6" />
+                      </span>
+                    )}
+                    <span className="truncate font-medium">{item.name}</span>
+                    <span className="flex items-center justify-between gap-2 text-sm">
+                      <span className="tabular-nums">
+                        {formatMoney(item.priceMinor, menu.currency)}
+                      </span>
+                      <RatingPill rating={dishRatings[item.id]} />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           {menu.categories.map((c) => (
-            <section key={c.id} id={`cat-${c.id}`} className="scroll-mt-20">
+            <section key={c.id} id={`cat-${c.id}`} className="scroll-mt-32">
               <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <h2 className="font-heading text-2xl font-semibold">{c.name}</h2>
                 {c.schedule && (
@@ -218,6 +334,7 @@ function Storefront({ menu, refetch }: { menu: PublicMenu; refetch: () => void }
                     key={item.id}
                     item={item}
                     currency={menu.currency}
+                    rating={dishRatings[item.id]}
                     inCart={saved
                       .filter((l) => l.itemId === item.id)
                       .reduce((n, l) => n + l.quantity, 0)}
@@ -227,9 +344,10 @@ function Storefront({ menu, refetch }: { menu: PublicMenu; refetch: () => void }
               </div>
             </section>
           ))}
+          <RestaurantReviews restaurantId={menu.restaurantId} first={reviews.data} />
         </div>
 
-        <aside className="hidden rounded-[1.5rem] border bg-card p-5 lg:sticky lg:top-20 lg:grid lg:gap-4">
+        <aside className="hidden rounded-[1.5rem] border bg-card p-5 lg:sticky lg:top-32 lg:grid lg:gap-4">
           <h2 className="font-heading text-xl font-semibold">Your order</h2>
           <CartLines lines={lines} currency={menu.currency} onQuantity={setQuantity} />
           {lines.length > 0 && (
@@ -305,11 +423,13 @@ function OpenChip({ menu }: { menu: PublicMenu }) {
 function DishCard({
   item,
   currency,
+  rating,
   inCart,
   onOpen,
 }: {
   item: PublicMenuItem;
   currency: string;
+  rating: RatingSummary | undefined;
   inCart: number;
   onOpen: () => void;
 }) {
@@ -334,6 +454,7 @@ function DishCard({
           <span className="text-sm font-semibold tabular-nums">
             {formatMoney(item.priceMinor, currency)}
           </span>
+          <RatingPill rating={rating} className="text-xs" />
           {item.unavailableReason === 'sold_out' && (
             <Badge size="sm" variant="destructive">
               Sold out
@@ -354,10 +475,10 @@ function DishCard({
         <img
           src={item.image.thumbUrl}
           alt=""
-          className="size-24 shrink-0 rounded-xl object-cover"
+          className="size-24 shrink-0 rounded-xl object-cover sm:size-28"
         />
       ) : (
-        <span className="flex size-24 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground/50">
+        <span className="flex size-24 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground/50 sm:size-28">
           <ImageIcon className="size-5" />
         </span>
       )}
@@ -478,6 +599,14 @@ function Checkout({
     country: '',
     instructions: '',
   });
+  const signedIn = session.status === 'signed-in';
+  const saved = useAddressesQuery(undefined, { skip: !signedIn }).data ?? [];
+  // A saved address's id, or 'new' to type one in.
+  const [choice, setChoice] = useState<string | null>(null);
+  const chosen = saved.find((a) => a.id === choice) ?? null;
+  if (choice === null && saved.length > 0) setChoice(saved[0]!.id);
+  const [saveAs, setSaveAs] = useState<string | null>(null);
+  const [addAddress] = useAddAddressMutation();
   const [notes, setNotes] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -494,7 +623,7 @@ function Checkout({
       channel: 'web',
       fulfillment,
       customer: contact,
-      deliveryAddress: fulfillment === 'delivery' ? address : null,
+      deliveryAddress: fulfillment !== 'delivery' ? null : chosen ? fromSaved(chosen) : address,
       items: lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity, optionIds: l.optionIds })),
       notes,
     });
@@ -510,6 +639,12 @@ function Checkout({
       }).unwrap();
       setIdempotencyKey(crypto.randomUUID());
       setProblems(new Map());
+      if (fulfillment === 'delivery' && !chosen && signedIn && saveAs !== null) {
+        // Best effort: the order is placed either way.
+        void addAddress({ ...address, label: saveAs.trim() || 'Home' })
+          .unwrap()
+          .catch(() => undefined);
+      }
       onPlaced(order);
     } catch (error) {
       const code = errorCode(error);
@@ -537,7 +672,7 @@ function Checkout({
       open={open}
       onOpenChange={onOpenChange}
       title="Your order"
-      description={menu.branchName}
+      description={menu.restaurantName}
       footer={
         <Button
           type="submit"
@@ -586,7 +721,26 @@ function Checkout({
               { value: 'delivery', label: 'Delivery', icon: Bike, description: 'To your door' },
             ]}
           />
-          {fulfillment === 'delivery' && (
+          {fulfillment === 'delivery' && saved.length > 0 && (
+            <div role="radiogroup" aria-label="Deliver to" className="grid gap-2">
+              {saved.map((a) => (
+                <AddressChoice
+                  key={a.id}
+                  checked={choice === a.id}
+                  onSelect={() => setChoice(a.id)}
+                  title={a.label}
+                  detail={[a.line1, a.line2, a.city].filter(Boolean).join(', ')}
+                />
+              ))}
+              <AddressChoice
+                checked={choice === 'new'}
+                onSelect={() => setChoice('new')}
+                title="Another address"
+                detail="Type it in"
+              />
+            </div>
+          )}
+          {fulfillment === 'delivery' && !chosen && (
             <div className="grid gap-3">
               <Field id="co-line1" label="Street address" error={err('deliveryAddress.line1')}>
                 <Input
@@ -641,6 +795,28 @@ function Checkout({
                   onChange={setField('instructions')}
                 />
               </Field>
+              {signedIn && (
+                <div className="grid gap-2 rounded-xl bg-muted/50 p-3">
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-primary"
+                      checked={saveAs !== null}
+                      onChange={(e) => setSaveAs(e.target.checked ? 'Home' : null)}
+                    />
+                    Save this address for next time
+                  </label>
+                  {saveAs !== null && (
+                    <Input
+                      aria-label="Name this address"
+                      placeholder="Home, Work…"
+                      value={saveAs}
+                      maxLength={40}
+                      onChange={(e) => setSaveAs(e.target.value)}
+                    />
+                  )}
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -687,6 +863,55 @@ function Checkout({
         </section>
       </form>
     </Sheet>
+  );
+}
+
+const fromSaved = (a: CustomerAddress) => ({
+  line1: a.line1,
+  line2: a.line2,
+  city: a.city,
+  postalCode: a.postalCode,
+  country: a.country,
+  instructions: a.instructions,
+  ...(a.location && { location: a.location }),
+});
+
+function AddressChoice({
+  checked,
+  onSelect,
+  title,
+  detail,
+}: {
+  checked: boolean;
+  onSelect: () => void;
+  title: string;
+  detail: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={checked}
+      onClick={onSelect}
+      className={cn(
+        'flex items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors hover:border-input-hover focus-visible:ring-4 focus-visible:ring-primary/20 focus-visible:outline-none',
+        checked && 'border-primary bg-primary/5',
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          'flex size-4 shrink-0 items-center justify-center rounded-full border-2',
+          checked ? 'border-primary' : 'border-input',
+        )}
+      >
+        {checked && <span className="size-1.5 rounded-full bg-primary" />}
+      </span>
+      <span className="grid min-w-0">
+        <span className="text-sm font-medium">{title}</span>
+        <span className="truncate text-sm text-muted-foreground">{detail}</span>
+      </span>
+    </button>
   );
 }
 

@@ -143,4 +143,121 @@ describe.skipIf(!databaseUrl)('customer accounts (database)', () => {
     };
     await api().get('/customer/me').set(asActor(staff)).expect(403);
   });
+
+  it('keeps saved addresses, with one default', async () => {
+    const id = (await register().expect(201)).body.customer.id as string;
+    const as = asActor(asCustomer(id));
+    const home = { label: 'Home', line1: '1 Elm St', city: 'London', country: 'United Kingdom' };
+    const first = await api().post('/customer/me/addresses').set(as).send(home).expect(201);
+    expect(first.body).toMatchObject({
+      label: 'Home',
+      isDefault: true,
+      location: null,
+      line2: null,
+    });
+
+    const work = await api()
+      .post('/customer/me/addresses')
+      .set(as)
+      .send({ ...home, label: 'Work', line1: '9 Oak Rd', isDefault: true })
+      .expect(201);
+    let list = await api().get('/customer/me/addresses').set(as).expect(200);
+    expect(
+      list.body.map((a: { label: string; isDefault: boolean }) => [a.label, a.isDefault]),
+    ).toEqual([
+      ['Work', true],
+      ['Home', false],
+    ]);
+
+    await api()
+      .put(`/customer/me/addresses/${first.body.id}`)
+      .set(as)
+      .send({ ...home, instructions: 'Blue door', location: { lat: 51.5, lng: -0.1 } })
+      .expect(200);
+    // Removing the default makes the next one the default.
+    await api().delete(`/customer/me/addresses/${work.body.id}`).set(as).expect(204);
+    list = await api().get('/customer/me/addresses').set(as).expect(200);
+    expect(list.body).toEqual([
+      expect.objectContaining({
+        label: 'Home',
+        isDefault: true,
+        instructions: 'Blue door',
+        location: { lat: 51.5, lng: -0.1 },
+      }),
+    ]);
+
+    // Another customer's address is not found.
+    const other = await api()
+      .post('/customer/auth/register')
+      .set(internal)
+      .send({ ...cara, email: 'other@example.com' })
+      .expect(201);
+    await api()
+      .delete(`/customer/me/addresses/${first.body.id}`)
+      .set(asActor(asCustomer(other.body.customer.id)))
+      .expect(404);
+  });
+
+  it('changes email and password with the current password', async () => {
+    const id = (await register().expect(201)).body.customer.id as string;
+    const signIn = await api()
+      .post('/customer/auth/login')
+      .set(internal)
+      .send({ email: cara.email, password: cara.password })
+      .expect(200);
+    const as = asActor(asCustomer(id, 'current'));
+
+    await api()
+      .put('/customer/me/email')
+      .set(as)
+      .send({ email: 'new@example.com', password: 'wrong password!' })
+      .expect(400);
+    const changed = await api()
+      .put('/customer/me/email')
+      .set(as)
+      .send({ email: 'New@Example.com', password: cara.password })
+      .expect(200);
+    expect(changed.body.email).toBe('new@example.com');
+
+    await api()
+      .put('/customer/me/password')
+      .set(as)
+      .send({ currentPassword: cara.password, newPassword: 'an even longer secret' })
+      .expect(204);
+    // Both sessions were other sessions, so both are signed out.
+    expect(ctx.revokedSessions).toHaveLength(2);
+    await api()
+      .post('/customer/auth/refresh')
+      .set(internal)
+      .set('Cookie', refreshCookie(signIn))
+      .expect(401);
+    await api()
+      .post('/customer/auth/login')
+      .set(internal)
+      .send({ email: 'new@example.com', password: 'an even longer secret' })
+      .expect(200);
+  });
+
+  it('deletes the account and tells other services', async () => {
+    const id = (await register().expect(201)).body.customer.id as string;
+    const as = asActor(asCustomer(id));
+    await api()
+      .post('/customer/me/addresses')
+      .set(as)
+      .send({ label: 'Home', line1: '1 Elm St', city: 'London', country: 'United Kingdom' })
+      .expect(201);
+    await api().post('/customer/me/delete').set(as).send({ password: 'nope' }).expect(400);
+    await api().post('/customer/me/delete').set(as).send({ password: cara.password }).expect(204);
+
+    expect(await ctx.db.customer.count()).toBe(0);
+    expect(await ctx.db.customerAddress.count()).toBe(0);
+    const events = await ctx.db.outboxEvent.findMany({ where: { eventType: 'customer.deleted' } });
+    expect(events).toHaveLength(1);
+    expect((events[0]!.envelope as { payload: unknown }).payload).toEqual({ customerId: id });
+    await api()
+      .post('/customer/auth/login')
+      .set(internal)
+      .send({ email: cara.email, password: cara.password })
+      .expect(401);
+  });
 });

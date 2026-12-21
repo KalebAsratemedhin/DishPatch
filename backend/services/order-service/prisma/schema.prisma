@@ -92,6 +92,7 @@ model Order {
 
   items   OrderItem[]
   history OrderTransition[]
+  review  Review?
 
   @@unique([branchId, number])
   @@unique([organizationId, idempotencyKey])
@@ -158,4 +159,48 @@ model OrderCounter {
   last     Int
 
   @@map("order_counters")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reviews: customers rate the restaurant (organization) and the dishes of orders they received.
+// ---------------------------------------------------------------------------------------------
+
+/// One per order; the customer can change it.
+model Review {
+  id             String   @id @default(uuid()) @db.Uuid
+  orderId        String   @unique @map("order_id") @db.Uuid
+  /// Null once the customer closed their account.
+  customerId     String?  @map("customer_id") @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  branchId       String   @map("branch_id") @db.Uuid
+  branchName     String?  @map("branch_name")
+  /// As shown publicly: first name and initial.
+  author         String
+  rating         Int
+  comment        String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  order  Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  dishes DishRating[]
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([customerId])
+  @@map("reviews")
+}
+
+/// A dish rated in a review. Dish ratings are per menu item, across the restaurant's branches.
+model DishRating {
+  reviewId       String @map("review_id") @db.Uuid
+  itemId         String @map("item_id") @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  /// The dish's name on the order.
+  name           String
+  rating         Int
+
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@id([reviewId, itemId])
+  @@index([organizationId, itemId])
+  @@map("dish_ratings")
 }

@@ -7,9 +7,16 @@ export interface SessionState {
   status: SessionStatus;
   accessToken: string | null;
   customer: CustomerProfile | null;
+  /** Signed out on purpose in this tab (sign out, account closed), not expired. */
+  byUser: boolean;
 }
 
-const initialState: SessionState = { status: 'unknown', accessToken: null, customer: null };
+const initialState: SessionState = {
+  status: 'unknown',
+  accessToken: null,
+  customer: null,
+  byUser: false,
+};
 
 /** The signed-in customer, if any. The access token lives only in memory. */
 export const sessionSlice = createSlice({
@@ -20,11 +27,17 @@ export const sessionSlice = createSlice({
       status: 'signed-in',
       accessToken: payload.accessToken,
       customer: payload.customer,
+      byUser: false,
     }),
     profileUpdated: (state, { payload }: PayloadAction<CustomerProfile>) => {
       state.customer = payload;
     },
-    signedOut: (): SessionState => ({ status: 'guest', accessToken: null, customer: null }),
+    signedOut: (_state, action: PayloadAction<{ byUser?: boolean } | undefined>): SessionState => ({
+      status: 'guest',
+      accessToken: null,
+      customer: null,
+      byUser: action.payload?.byUser ?? false,
+    }),
   },
 });
 

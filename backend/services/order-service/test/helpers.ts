@@ -127,7 +127,7 @@ export function setup(databaseUrl = 'postgresql://unused@localhost:1/none'): Tes
 
 export async function resetDatabase(db: Db) {
   await db.$executeRawUnsafe(
-    `TRUNCATE orders, order_items, order_transitions, branch_order_settings, order_counters,
+    `TRUNCATE orders, order_items, order_transitions, branch_order_settings, order_counters, reviews, dish_ratings,
        outbox_events, processed_events CASCADE`,
   );
 }

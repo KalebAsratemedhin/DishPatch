@@ -14,12 +14,13 @@ export interface BranchInfo {
   serviceHours: ServiceHours;
   location: GeoPoint;
   deliveryRadiusKm: number;
+  address: { line1: string; city: string; postalCode: string | null; country: string };
+  /** The branch's phone, else the restaurant's. */
+  phone: string | null;
 }
 
 /** A branch of a listed restaurant, as discovery shows it. */
-export interface ListedBranch extends BranchInfo {
-  address: { line1: string; city: string; postalCode: string | null; country: string };
-}
+export type ListedBranch = BranchInfo;
 
 /** Read-only branch lookups for other modules (they never query this module's tables). */
 export interface BranchDirectory {
@@ -39,26 +40,40 @@ export interface BranchDirectory {
   }): Promise<ListedBranch[]>;
 }
 
+type BranchRow = Parameters<typeof toBranch>[0] & {
+  organization: { name: string; phone: string | null };
+};
+
+function info(branch: BranchRow): BranchInfo {
+  const dto = toBranch(branch);
+  return {
+    id: dto.id,
+    organizationId: dto.organizationId,
+    organizationName: branch.organization.name,
+    name: dto.name,
+    timezone: dto.timezone,
+    active: dto.active,
+    serviceHours: dto.serviceHours,
+    location: dto.location,
+    deliveryRadiusKm: dto.deliveryRadiusKm,
+    address: {
+      line1: dto.address.line1,
+      city: dto.address.city,
+      postalCode: dto.address.postalCode ?? null,
+      country: dto.address.country,
+    },
+    phone: dto.phone ?? branch.organization.phone ?? null,
+  };
+}
+
 export function createBranchDirectory(db: Db): BranchDirectory {
   return {
     async find(branchId) {
       const branch = await db.branch.findUnique({
         where: { id: branchId },
-        include: { serviceHours: true, organization: { select: { name: true } } },
+        include: { serviceHours: true, organization: { select: { name: true, phone: true } } },
       });
-      if (!branch) return null;
-      const dto = toBranch(branch);
-      return {
-        id: dto.id,
-        organizationId: dto.organizationId,
-        organizationName: branch.organization.name,
-        name: dto.name,
-        timezone: dto.timezone,
-        active: dto.active,
-        serviceHours: dto.serviceHours,
-        location: dto.location,
-        deliveryRadiusKm: dto.deliveryRadiusKm,
-      };
+      return branch ? info(branch) : null;
     },
     async listed({ organizationIds, text, alsoOrganizationIds = [], take }) {
       const contains = (value: string) => ({ contains: value, mode: 'insensitive' as const });
@@ -77,30 +92,11 @@ export function createBranchDirectory(db: Db): BranchDirectory {
             ],
           }),
         },
-        include: { serviceHours: true, organization: { select: { name: true } } },
+        include: { serviceHours: true, organization: { select: { name: true, phone: true } } },
         orderBy: [{ organization: { name: 'asc' } }, { name: 'asc' }],
         take,
       });
-      return rows.map((branch) => {
-        const dto = toBranch(branch);
-        return {
-          id: dto.id,
-          organizationId: dto.organizationId,
-          organizationName: branch.organization.name,
-          name: dto.name,
-          timezone: dto.timezone,
-          active: dto.active,
-          serviceHours: dto.serviceHours,
-          location: dto.location,
-          deliveryRadiusKm: dto.deliveryRadiusKm,
-          address: {
-            line1: dto.address.line1,
-            city: dto.address.city,
-            postalCode: dto.address.postalCode ?? null,
-            country: dto.address.country,
-          },
-        };
-      });
+      return rows.map(info);
     },
     async idsOf(organizationId) {
       const rows = await db.branch.findMany({ where: { organizationId }, select: { id: true } });

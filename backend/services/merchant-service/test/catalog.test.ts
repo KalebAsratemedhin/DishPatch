@@ -544,7 +544,7 @@ describe.skipIf(!databaseUrl)('restaurant discovery (database)', () => {
     const owner = user(`${name} owner`);
     const org = await api().post('/organizations').set(as(owner)).send({ name });
     const asOwner = as(owner, { id: org.body.id as string, role: 'org_owner' });
-    expect(org.body.listed).toBe(false);
+    expect(org.body.listed).toBe(true);
     for (const branch of branches) {
       await api()
         .post('/branches')
@@ -573,13 +573,13 @@ describe.skipIf(!databaseUrl)('restaurant discovery (database)', () => {
           .expect(201);
       }
     }
-    if (listed) {
+    if (!listed) {
       const updated = await api()
         .patch('/organizations/current')
         .set(asOwner)
-        .send({ listed: true })
+        .send({ listed: false })
         .expect(200);
-      expect(updated.body.listed).toBe(true);
+      expect(updated.body.listed).toBe(false);
     }
   }
 

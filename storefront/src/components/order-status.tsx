@@ -9,8 +9,10 @@ import { formatDelta, formatMoney } from '@dishpatch/ui/lib/money';
 import { cn } from '@dishpatch/ui/lib/utils';
 import { ArrowLeft, Check, MapPin, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
+import { useEffect } from 'react';
 import { customerStatus, isActive, placedAt, statusTone } from '@/lib/orders';
 import { useMyOrderQuery } from '@/store';
+import { ReviewPanel } from './review-form';
 
 /** The steps an order goes through, as the customer follows them. */
 function stepsFor(order: CustomerOrder): { status: OrderStatus; label: string }[] {
@@ -41,6 +43,14 @@ export function OrderStatusPage({ orderId }: { orderId: string }) {
   const live = first.data ? isActive(first.data) : false;
   const order = useMyOrderQuery(orderId, { pollingInterval: live ? 15_000 : 0 }).data;
 
+  // "Rate your order" links here with #review: scroll once the order has loaded.
+  const loaded = Boolean(order);
+  useEffect(() => {
+    if (loaded && window.location.hash === '#review') {
+      document.getElementById('review')?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [loaded]);
+
   if (first.isLoading) return <FullPageSpinner label="Loading your order" />;
   if (!order) {
     return (
@@ -65,7 +75,7 @@ export function OrderStatusPage({ orderId }: { orderId: string }) {
   const steps = stepsFor(order);
 
   return (
-    <main className="mx-auto grid w-full max-w-3xl flex-1 gap-8 px-5 py-10 sm:px-8">
+    <div className="grid max-w-3xl gap-8">
       <Link
         href="/account"
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
@@ -128,6 +138,8 @@ export function OrderStatusPage({ orderId }: { orderId: string }) {
         </ol>
       )}
 
+      <ReviewPanel order={order} />
+
       <section className="grid gap-3">
         <h2 className="font-heading text-xl font-semibold">What you ordered</h2>
         <ul className="divide-y rounded-2xl border bg-card">
@@ -168,6 +180,6 @@ export function OrderStatusPage({ orderId }: { orderId: string }) {
       >
         <RotateCcw /> Order from here again
       </Link>
-    </main>
+    </div>
   );
 }

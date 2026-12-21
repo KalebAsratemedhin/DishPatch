@@ -180,10 +180,10 @@ export class Sessions {
     if (row) await this.endSession(row.sessionId);
   }
 
-  /** Signs the account out everywhere (e.g. after a password reset). */
-  async endAllForUser(ownerId: string): Promise<void> {
+  /** Signs the account out everywhere (e.g. after a password reset), or everywhere but one. */
+  async endAllForUser(ownerId: string, { except }: { except?: string } = {}): Promise<void> {
     for (const sessionId of await this.store.openSessionsOf(ownerId)) {
-      await this.endSession(sessionId);
+      if (sessionId !== except) await this.endSession(sessionId);
     }
   }
 
