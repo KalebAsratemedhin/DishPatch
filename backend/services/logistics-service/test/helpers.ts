@@ -2,7 +2,15 @@ import { createLogger, signActor } from '@dishpatch/common';
 import { HEADERS, type Actor, type EventEnvelope, type PlatformRole } from '@dishpatch/contracts';
 import { buildApp } from '../src/app.js';
 import { createDb, type Db } from '../src/infra/db.js';
+import type { BranchLookup } from '@dishpatch/contracts';
 import { createCloudinaryDocuments } from '../src/infra/documents.js';
+import {
+  createMemoryLocations,
+  createMemoryLocks,
+  type CourierLocations,
+} from '../src/infra/locations.js';
+import type { Routing } from '../src/infra/routing.js';
+import { createDispatch, type Dispatch } from '../src/modules/dispatch/index.js';
 import { createWorkforce, type Workforce } from '../src/modules/workforce/index.js';
 
 export const token = 'test-internal-token-123';
@@ -11,6 +19,12 @@ export interface TestContext {
   app: ReturnType<typeof buildApp>;
   db: Db;
   workforce: Workforce;
+  dispatch: Dispatch;
+  locations: CourierLocations;
+  /** Branches the fake merchant knows. */
+  branches: Map<string, BranchLookup>;
+  /** Road answers: null means "router unavailable" (the estimate is used). */
+  routing: { seconds: number | null };
   clock: { now: Date | null };
   published: EventEnvelope[];
 }
@@ -37,13 +51,39 @@ export function setup(databaseUrl = 'postgresql://unused@localhost:1/none'): Tes
     devRoutes: true,
     now,
   };
-  const workforce = createWorkforce(deps);
-  return { app: buildApp(deps, workforce), db, workforce, clock, published };
+  const branches = new Map<string, BranchLookup>();
+  const road = { seconds: null as number | null };
+  const routing: Routing = {
+    toOne: async (sources) =>
+      sources.map(() => (road.seconds === null ? null : { seconds: road.seconds, meters: 1000 })),
+    route: async () => (road.seconds === null ? null : { seconds: road.seconds, meters: 1000 }),
+  };
+  const locations = createMemoryLocations();
+  const dispatch = createDispatch({
+    ...deps,
+    routing,
+    locations,
+    locks: createMemoryLocks(),
+    merchant: { branch: async (id) => branches.get(id) ?? null },
+  });
+  const workforce = createWorkforce({ ...deps, dispatch });
+  return {
+    app: buildApp(deps, workforce, dispatch),
+    db,
+    workforce,
+    dispatch,
+    locations,
+    branches,
+    routing: road,
+    clock,
+    published,
+  };
 }
 
 export async function resetDatabase(db: Db) {
   await db.$executeRawUnsafe(
-    `TRUNCATE workforce.shift_assignments, workforce.shifts, workforce.shift_templates,
+    `TRUNCATE dispatch.delivery_offers, dispatch.delivery_status_changes, dispatch.deliveries,
+       dispatch.dispatch_settings, dispatch.eta_factors, workforce.shift_assignments, workforce.shifts, workforce.shift_templates,
        workforce.courier_documents, workforce.courier_status_changes, workforce.couriers,
        workforce.zones, public.outbox_events, public.processed_events CASCADE`,
   );

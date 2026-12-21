@@ -9,6 +9,9 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { SERVICE } from '../../service.js';
 
 type Tx = Prisma.TransactionClient;
+
+/** Shifts end this long after their end time for couriers who forgot to clock out. */
+export const AUTO_CLOCK_OUT_GRACE_MS = 30 * 60_000;
 const meta = { producer: SERVICE };
 
 /** Sets a courier's availability (if it changes) and returns the event to publish with it. */

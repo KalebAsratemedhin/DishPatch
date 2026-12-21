@@ -1,11 +1,13 @@
 import type {
   CustomerOrder,
   DeliveryAddress,
+  DeliveryStatus,
   Order as OrderDto,
   OrderDetail,
   OrderHistoryEntry,
   OrderLineOption,
   OrderActorKind,
+  Vehicle,
 } from '@dishpatch/contracts';
 import type {
   DishRating,
@@ -49,6 +51,21 @@ export const toOrder = (order: OrderWithItems): OrderDto => ({
   readyAt: order.readyAt?.toISOString() ?? null,
   externalRef: order.externalRef,
   menuVersion: order.menuVersion,
+  delivery: order.deliveryStatus
+    ? {
+        status: order.deliveryStatus as DeliveryStatus,
+        courier: order.courierName
+          ? {
+              name: order.courierName,
+              phone: order.courierPhone,
+              vehicle: order.courierVehicle as Vehicle,
+            }
+          : null,
+        pickupEtaAt: order.pickupEtaAt?.toISOString() ?? null,
+        dropoffEtaAt: order.dropoffEtaAt?.toISOString() ?? null,
+        unassignable: order.deliveryUnassignable,
+      }
+    : null,
   createdAt: order.createdAt.toISOString(),
   updatedAt: order.updatedAt.toISOString(),
 });

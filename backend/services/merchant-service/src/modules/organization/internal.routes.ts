@@ -18,7 +18,7 @@ export function internalRoutes(members: MembersService, branches: BranchDirector
     res.json(membership);
   });
 
-  /** A branch's tenant, place and reach, for other services (order-service). */
+  /** A branch's tenant, place and reach, for other services (order-service, logistics' dispatch). */
   router.get('/branches/:id', async (req, res) => {
     const branch = await branches.find(idParam(req.params.id, 'Branch not found'));
     if (!branch) throw new NotFoundError('Branch not found');
@@ -31,6 +31,8 @@ export function internalRoutes(members: MembersService, branches: BranchDirector
       active: branch.active,
       location: branch.location,
       deliveryRadiusKm: branch.deliveryRadiusKm,
+      address: { ...branch.address, line2: null },
+      phone: branch.phone,
     };
     res.json(lookup);
   });

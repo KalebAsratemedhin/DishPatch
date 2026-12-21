@@ -50,6 +50,20 @@ export const orderAccepted = defineEvent(
     fulfillment: z.enum(FULFILLMENTS),
     prepTimeMinutes: z.number().int(),
     readyAt: z.string(),
+    /** Delivery orders: what dispatch needs besides the restaurant (which it looks up). */
+    delivery: z
+      .object({
+        restaurantName: z.string().nullable(),
+        branchName: z.string().nullable(),
+        customer: z.object({ name: z.string(), phone: z.string().nullable() }),
+        dropoff: addressSchema.extend({
+          location: geoPointSchema,
+          instructions: z.string().nullable(),
+        }),
+        itemCount: z.number().int(),
+        notes: z.string().nullable(),
+      })
+      .nullish(),
   }),
 );
 

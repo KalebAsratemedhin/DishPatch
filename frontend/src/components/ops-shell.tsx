@@ -9,7 +9,7 @@ import { useSession } from '@/hooks/use-session';
 
 const nav: NavItem[] = [
   { label: 'Overview', icon: LayoutDashboard, href: '/ops' },
-  { label: 'Dispatch', icon: Route, href: '/ops/dispatch', comingIn: 'Phase 5' },
+  { label: 'Dispatch', icon: Route, href: '/ops/dispatch' },
   { label: 'Couriers', icon: Bike, href: '/ops/couriers' },
   { label: 'Shifts', icon: CalendarClock, href: '/ops/shifts' },
   { label: 'Zones', icon: MapPinned, href: '/ops/zones' },

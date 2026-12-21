@@ -62,6 +62,9 @@ export const TAGS = [
   'Zones',
   'ShiftTemplates',
   'CourierSelf',
+  'CourierWork',
+  'Dispatch',
+  'DispatchSettings',
 ] as const;
 
 /**

@@ -1,4 +1,13 @@
 import type {
+  CompleteDeliveryBody,
+  CourierWork,
+  DeliveryDetail,
+  DispatchBoard,
+  DispatchCandidate,
+  DispatchSettings,
+  DispatchSettingsBody,
+  FailDeliveryBody,
+  LocationBody,
   Courier,
   CourierApplicationBody,
   CourierDetail,
@@ -143,6 +152,93 @@ export const logisticsApi = baseApi.injectEndpoints({
       invalidatesTags: ['Shifts'],
     }),
 
+    // ---- Dispatch (ops) ----
+    dispatchBoard: build.query<DispatchBoard, string | undefined>({
+      query: (zoneId) => ({ url: `${L}/ops/dispatch`, params: zoneId ? { zoneId } : {} }),
+      providesTags: ['Dispatch'],
+    }),
+    delivery: build.query<DeliveryDetail, string>({
+      query: (id) => `${L}/ops/deliveries/${id}`,
+      providesTags: ['Dispatch'],
+    }),
+    deliveryCandidates: build.query<DispatchCandidate[], string>({
+      query: (id) => `${L}/ops/deliveries/${id}/candidates`,
+      providesTags: ['Dispatch'],
+    }),
+    assignDelivery: build.mutation<DeliveryDetail, { id: string; courierId: string }>({
+      query: ({ id, courierId }) => ({
+        url: `${L}/ops/deliveries/${id}/assign`,
+        method: 'POST',
+        body: { courierId },
+      }),
+      invalidatesTags: ['Dispatch', 'Couriers'],
+    }),
+    unassignDelivery: build.mutation<DeliveryDetail, string>({
+      query: (id) => ({ url: `${L}/ops/deliveries/${id}/unassign`, method: 'POST' }),
+      invalidatesTags: ['Dispatch', 'Couriers'],
+    }),
+    deliveryProof: build.mutation<DocumentLink, string>({
+      query: (id) => `${L}/ops/deliveries/${id}/proof`,
+    }),
+    dispatchSettings: build.query<DispatchSettings, void>({
+      query: () => `${L}/ops/dispatch/settings`,
+      providesTags: ['DispatchSettings'],
+    }),
+    setDispatchSettings: build.mutation<DispatchSettings, DispatchSettingsBody>({
+      query: (body) => ({ url: `${L}/ops/dispatch/settings`, method: 'PUT', body }),
+      invalidatesTags: ['DispatchSettings'],
+    }),
+
+    // ---- Courier jobs ----
+    courierWork: build.query<CourierWork, void>({
+      query: () => `${L}/courier/work`,
+      providesTags: ['CourierWork'],
+    }),
+    shareLocation: build.mutation<void, LocationBody>({
+      query: (body) => ({ url: `${L}/courier/location`, method: 'PUT', body }),
+    }),
+    respondToOffer: build.mutation<CourierWork, { offerId: string; accept: boolean }>({
+      query: ({ offerId, accept }) => ({
+        url: `${L}/courier/offers/${offerId}/${accept ? 'accept' : 'decline'}`,
+        method: 'POST',
+      }),
+      invalidatesTags: ['CourierWork', 'CourierSelf'],
+    }),
+    jobStep: build.mutation<
+      CourierWork,
+      { id: string; step: 'arrived-pickup' | 'picked-up' | 'arrived-dropoff' }
+    >({
+      query: ({ id, step }) => ({ url: `${L}/courier/deliveries/${id}/${step}`, method: 'POST' }),
+      invalidatesTags: ['CourierWork'],
+    }),
+    signProofUpload: build.mutation<DocumentUploadSignature, string>({
+      query: (id) => ({ url: `${L}/courier/deliveries/${id}/proof/signature`, method: 'POST' }),
+    }),
+    completeDelivery: build.mutation<CourierWork, CompleteDeliveryBody & { id: string }>({
+      query: ({ id, ...body }) => ({
+        url: `${L}/courier/deliveries/${id}/complete`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['CourierWork', 'CourierSelf'],
+    }),
+    failDelivery: build.mutation<CourierWork, FailDeliveryBody & { id: string }>({
+      query: ({ id, ...body }) => ({
+        url: `${L}/courier/deliveries/${id}/fail`,
+        method: 'POST',
+        body,
+      }),
+      invalidatesTags: ['CourierWork', 'CourierSelf'],
+    }),
+    releaseDelivery: build.mutation<CourierWork, { id: string; note?: string }>({
+      query: ({ id, note }) => ({
+        url: `${L}/courier/deliveries/${id}/release`,
+        method: 'POST',
+        body: { note },
+      }),
+      invalidatesTags: ['CourierWork', 'CourierSelf'],
+    }),
+
     // ---- Courier app ----
     courierZones: build.query<Zone[], void>({
       query: () => `${L}/zones`,
@@ -184,11 +280,11 @@ export const logisticsApi = baseApi.injectEndpoints({
     }),
     clockIn: build.mutation<CourierHome, string>({
       query: (shiftId) => ({ url: `${L}/courier/shifts/${shiftId}/clock-in`, method: 'POST' }),
-      invalidatesTags: ['CourierSelf'],
+      invalidatesTags: ['CourierSelf', 'CourierWork'],
     }),
     clockOut: build.mutation<CourierHome, void>({
       query: () => ({ url: `${L}/courier/clock-out`, method: 'POST' }),
-      invalidatesTags: ['CourierSelf'],
+      invalidatesTags: ['CourierSelf', 'CourierWork'],
     }),
     setAvailability: build.mutation<CourierHome, 'available' | 'break'>({
       query: (availability) => ({
@@ -196,7 +292,7 @@ export const logisticsApi = baseApi.injectEndpoints({
         method: 'PUT',
         body: { availability },
       }),
-      invalidatesTags: ['CourierSelf'],
+      invalidatesTags: ['CourierSelf', 'CourierWork'],
     }),
   }),
 });
@@ -238,4 +334,20 @@ export const {
   useClockInMutation,
   useClockOutMutation,
   useSetAvailabilityMutation,
+  useDispatchBoardQuery,
+  useDeliveryQuery,
+  useDeliveryCandidatesQuery,
+  useAssignDeliveryMutation,
+  useUnassignDeliveryMutation,
+  useDeliveryProofMutation,
+  useDispatchSettingsQuery,
+  useSetDispatchSettingsMutation,
+  useCourierWorkQuery,
+  useShareLocationMutation,
+  useRespondToOfferMutation,
+  useJobStepMutation,
+  useSignProofUploadMutation,
+  useCompleteDeliveryMutation,
+  useFailDeliveryMutation,
+  useReleaseDeliveryMutation,
 } = logisticsApi;

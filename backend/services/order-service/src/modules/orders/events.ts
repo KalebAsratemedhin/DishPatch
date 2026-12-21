@@ -52,6 +52,7 @@ export function transitionEvents(
   from: OrderStatus,
   reason: string | null,
   automatic = false,
+  names?: { restaurantName: string | null; branchName: string | null },
 ): EventEnvelope[] {
   const events: EventEnvelope[] = [
     createEvent(orderStatusChanged, { ...ref(order), from, to: order.status, reason }, meta(order)),
@@ -66,6 +67,17 @@ export function transitionEvents(
             fulfillment: order.fulfillment,
             prepTimeMinutes: order.prepTimeMinutes,
             readyAt: order.readyAt!,
+            delivery:
+              order.fulfillment === 'delivery' && order.deliveryAddress
+                ? {
+                    restaurantName: names?.restaurantName ?? null,
+                    branchName: names?.branchName ?? null,
+                    customer: { name: order.customer.name, phone: order.customer.phone },
+                    dropoff: order.deliveryAddress,
+                    itemCount: order.items.reduce((sum, item) => sum + item.quantity, 0),
+                    notes: order.notes,
+                  }
+                : null,
           },
           meta(order),
         ),

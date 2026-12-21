@@ -22,6 +22,7 @@ import { formatDelta, formatMoney } from '@dishpatch/ui/lib/money';
 import { channelLabel, clockTime, statusLabel, STATUS_LABELS, STATUS_TONE } from '@/lib/orders';
 import { cn } from '@dishpatch/ui/lib/utils';
 import { useGetOrderQuery, useSetPrepTimeMutation, type BoardArgs } from '@/store/api/orders-api';
+import { CourierLine } from './courier-line';
 import { OrderActions } from './order-actions';
 
 /** Everything about one order, with its actions and the full timeline. */
@@ -181,6 +182,11 @@ function Details({ order }: { order: OrderDetail }) {
       </Section>
 
       <Section title={order.fulfillment === 'delivery' ? 'Delivery' : 'Pickup'}>
+        {order.delivery && (
+          <div className="mb-3">
+            <CourierLine order={order} detailed />
+          </div>
+        )}
         {order.deliveryAddress ? (
           <div className="flex gap-2">
             <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />

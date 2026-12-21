@@ -1,5 +1,6 @@
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '@dishpatch/common';
 import {
+  ACTIVE_DELIVERY_STATUSES,
   courierActivated,
   courierSuspended,
   createEvent,
@@ -24,6 +25,7 @@ import type { z } from 'zod';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { addToOutbox } from '../../infra/events.js';
 import { SERVICE } from '../../service.js';
+import { returnToPool } from '../dispatch/lifecycle.js';
 import { changeAvailability, clockOut } from './availability.js';
 import type { OpsActor, WorkforceDeps } from './deps.js';
 import {
@@ -64,6 +66,7 @@ export function createCouriersService({
   db,
   events,
   documents,
+  dispatch,
   now = () => new Date(),
 }: WorkforceDeps) {
   async function ownCourier(userId: string): Promise<CourierWith> {
@@ -344,12 +347,31 @@ export function createCouriersService({
           );
         }
         if (to === 'suspended') {
+          // A job not yet collected goes back to dispatch; one on its way has to finish first.
+          const job = await tx.delivery.findFirst({
+            where: { courierId: id, status: { in: [...ACTIVE_DELIVERY_STATUSES] } },
+          });
+          if (job && (job.status === 'picked_up' || job.status === 'courier_at_dropoff')) {
+            throw new AppError(
+              409,
+              'COURIER_ON_DELIVERY',
+              `${courier.name} is carrying an order: suspend them once it’s delivered`,
+            );
+          }
+          if (job)
+            out.push(...(await returnToPool(tx, job, at, actor.name, 'Courier suspended')).events);
+          await tx.deliveryOffer.updateMany({
+            where: { courierId: id, status: 'pending' },
+            data: { status: 'withdrawn', respondedAt: at },
+          });
           // Off the road now, and off every shift still to come.
           const current = await tx.shiftAssignment.findFirst({
             where: { courierId: id, status: 'clocked_in' },
           });
-          if (current) out.push(...(await clockOut(tx, current, courier, at, true)));
-          else out.push(...(await changeAvailability(tx, courier, 'offline', at, null)));
+          // Re-read: handing a job back changed their availability.
+          const fresh = await tx.courier.findUniqueOrThrow({ where: { id } });
+          if (current) out.push(...(await clockOut(tx, current, fresh, at, true)));
+          else out.push(...(await changeAvailability(tx, fresh, 'offline', at, null)));
           await tx.shiftAssignment.updateMany({
             where: { courierId: id, status: 'scheduled' },
             data: { status: 'cancelled' },
@@ -365,6 +387,7 @@ export function createCouriersService({
         if (out.length) await addToOutbox(tx, out);
       });
       events.notify();
+      if (to === 'suspended') dispatch?.kick();
       return toCourierDetail(await courierById(id));
     },
 

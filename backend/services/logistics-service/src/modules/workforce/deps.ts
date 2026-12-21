@@ -8,6 +8,8 @@ export interface WorkforceDeps {
   events: EventPublisher;
   documents: DocumentStore;
   logger: Logger;
+  /** Told when a courier comes free, so waiting deliveries are offered at once. */
+  dispatch?: { kick(): void };
   now?: () => Date;
 }
 

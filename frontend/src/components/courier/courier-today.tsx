@@ -20,6 +20,7 @@ import {
 import { OnboardingStatus } from './onboarding-status';
 import { ShiftCard } from './shift-card';
 import { useCourier } from './use-courier';
+import { WorkPanel } from './work-panel';
 
 const elapsed = (from: string, now: number) => {
   const minutes = Math.max(0, Math.floor((now - new Date(from).getTime()) / 60_000));
@@ -88,85 +89,88 @@ function Today() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start lg:gap-8">
-      <section
-        className={cn('grid gap-4 rounded-3xl bg-gradient-to-b p-6 ring-1 sm:p-8', tone)}
-        aria-live="polite"
-      >
-        <p className="text-sm text-muted-foreground">Hi {courier.name.split(' ')[0]}, you’re</p>
-        <p className="flex items-center gap-3 font-heading text-4xl font-semibold sm:text-5xl">
-          <span
-            aria-hidden
-            className={cn(
-              'size-3.5 rounded-full',
-              courier.availability === 'available' && 'animate-pulse bg-success',
-              courier.availability === 'break' && 'bg-warning',
-              courier.availability === 'offline' && 'bg-muted-foreground/40',
-              courier.availability === 'on_delivery' && 'bg-primary',
-            )}
-          />
-          {AVAILABILITY_LABELS[courier.availability].toLowerCase()}
-        </p>
+      <div className="grid gap-6">
+        {current && <WorkPanel />}
+        <section
+          className={cn('grid gap-4 rounded-3xl bg-gradient-to-b p-6 ring-1 sm:p-8', tone)}
+          aria-live="polite"
+        >
+          <p className="text-sm text-muted-foreground">Hi {courier.name.split(' ')[0]}, you’re</p>
+          <p className="flex items-center gap-3 font-heading text-4xl font-semibold sm:text-5xl">
+            <span
+              aria-hidden
+              className={cn(
+                'size-3.5 rounded-full',
+                courier.availability === 'available' && 'animate-pulse bg-success',
+                courier.availability === 'break' && 'bg-warning',
+                courier.availability === 'offline' && 'bg-muted-foreground/40',
+                courier.availability === 'on_delivery' && 'bg-primary',
+              )}
+            />
+            {AVAILABILITY_LABELS[courier.availability].toLowerCase()}
+          </p>
 
-        {current ? (
-          <>
-            <p className="text-sm">
-              On shift {shiftHours(current.startsAt, current.endsAt, current.timezone)} in{' '}
-              {current.zoneName}
-              {current.assignment?.clockedInAt &&
-                ` · clocked in ${elapsed(current.assignment.clockedInAt, now)} ago`}
-            </p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {courier.availability === 'break' ? (
-                <Button
-                  size="lg"
-                  disabled={switching.isLoading}
-                  onClick={() => run(setAvailability('available').unwrap(), 'Back online')}
-                >
-                  <Play /> Back online
-                </Button>
-              ) : (
+          {current ? (
+            <>
+              <p className="text-sm">
+                On shift {shiftHours(current.startsAt, current.endsAt, current.timezone)} in{' '}
+                {current.zoneName}
+                {current.assignment?.clockedInAt &&
+                  ` · clocked in ${elapsed(current.assignment.clockedInAt, now)} ago`}
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {courier.availability === 'break' ? (
+                  <Button
+                    size="lg"
+                    disabled={switching.isLoading}
+                    onClick={() => run(setAvailability('available').unwrap(), 'Back online')}
+                  >
+                    <Play /> Back online
+                  </Button>
+                ) : (
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    disabled={switching.isLoading || courier.availability === 'on_delivery'}
+                    onClick={() => run(setAvailability('break').unwrap(), 'Enjoy your break')}
+                  >
+                    <Coffee /> Take a break
+                  </Button>
+                )}
                 <Button
                   size="lg"
                   variant="outline"
-                  disabled={switching.isLoading || courier.availability === 'on_delivery'}
-                  onClick={() => run(setAvailability('break').unwrap(), 'Enjoy your break')}
+                  disabled={clockingOut.isLoading || courier.availability === 'on_delivery'}
+                  onClick={() => run(clockOut().unwrap(), 'Clocked out. Thanks for today!')}
                 >
-                  <Coffee /> Take a break
+                  <LogOut /> Clock out
                 </Button>
-              )}
+              </div>
+            </>
+          ) : next?.canClockIn ? (
+            <>
+              <p className="text-sm">
+                Your shift {shiftHours(next.startsAt, next.endsAt, next.timezone)} is open for
+                clock-in.
+              </p>
               <Button
                 size="lg"
-                variant="outline"
-                disabled={clockingOut.isLoading || courier.availability === 'on_delivery'}
-                onClick={() => run(clockOut().unwrap(), 'Clocked out. Thanks for today!')}
+                className="h-14 text-base"
+                disabled={clockingIn.isLoading}
+                onClick={() => run(clockIn(next.id).unwrap(), 'Clocked in. Ride safe!')}
               >
-                <LogOut /> Clock out
+                <LogIn /> Clock in and go online
               </Button>
-            </div>
-          </>
-        ) : next?.canClockIn ? (
-          <>
-            <p className="text-sm">
-              Your shift {shiftHours(next.startsAt, next.endsAt, next.timezone)} is open for
-              clock-in.
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {next
+                ? 'You can clock in 15 minutes before your next shift.'
+                : 'You have no shifts coming up. Pick one to start earning.'}
             </p>
-            <Button
-              size="lg"
-              className="h-14 text-base"
-              disabled={clockingIn.isLoading}
-              onClick={() => run(clockIn(next.id).unwrap(), 'Clocked in. Ride safe!')}
-            >
-              <LogIn /> Clock in and go online
-            </Button>
-          </>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {next
-              ? 'You can clock in 15 minutes before your next shift.'
-              : 'You have no shifts coming up. Pick one to start earning.'}
-          </p>
-        )}
-      </section>
+          )}
+        </section>
+      </div>
 
       <section className="grid gap-3">
         <div className="flex items-end justify-between">

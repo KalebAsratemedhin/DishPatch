@@ -8,7 +8,7 @@ generator client {
 datasource db {
   provider = "postgresql"
   // One Postgres schema per module (public holds the outbox and processed events).
-  schemas  = ["public", "workforce"]
+  schemas  = ["public", "workforce", "dispatch"]
 }
 
 /// Transactional outbox: events written with the change that produced them, published by the relay.
@@ -54,9 +54,11 @@ model Zone {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
-  couriers  Courier[]
-  shifts    Shift[]
-  templates ShiftTemplate[]
+  couriers   Courier[]
+  shifts     Shift[]
+  deliveries Delivery[]
+  etaFactors EtaFactor[]
+  templates  ShiftTemplate[]
 
   @@unique([name])
   @@map("zones")
@@ -123,6 +125,8 @@ model Courier {
   documents   CourierDocument[]
   history     CourierStatusChange[]
   assignments ShiftAssignment[]
+  deliveries  Delivery[]
+  offers      DeliveryOffer[]
 
   @@index([status, appliedAt])
   @@index([zoneId, status, availability])
@@ -277,4 +281,158 @@ model ShiftAssignment {
   @@index([courierId, status])
   @@map("shift_assignments")
   @@schema("workforce")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Dispatch: deliveries, offers to couriers, and what ETAs learn from finished deliveries.
+// ---------------------------------------------------------------------------------------------
+
+enum DeliveryStatus {
+  pending_assignment
+  assigned
+  courier_at_pickup
+  picked_up
+  courier_at_dropoff
+  delivered
+  failed
+  cancelled
+
+  @@schema("dispatch")
+}
+
+enum OfferStatus {
+  pending
+  accepted
+  declined
+  expired
+  withdrawn
+
+  @@schema("dispatch")
+}
+
+/// One per accepted delivery order.
+model Delivery {
+  id                String         @id @default(uuid()) @db.Uuid
+  orderId           String         @unique @map("order_id") @db.Uuid
+  organizationId    String         @map("organization_id") @db.Uuid
+  branchId          String         @map("branch_id") @db.Uuid
+  orderNumber       Int            @map("order_number")
+  status            DeliveryStatus @default(pending_assignment)
+  /// The zone whose area holds the restaurant (null when none does).
+  zoneId            String?        @map("zone_id") @db.Uuid
+  restaurantName    String         @map("restaurant_name")
+  /// DeliveryPlace JSON (name, address, location, phone, instructions).
+  pickup            Json
+  pickupLat         Float          @map("pickup_lat")
+  pickupLng         Float          @map("pickup_lng")
+  dropoff           Json
+  dropoffLat        Float          @map("dropoff_lat")
+  dropoffLng        Float          @map("dropoff_lng")
+  itemCount         Int            @map("item_count")
+  /// Straight line, pickup to drop-off.
+  distanceKm        Float          @map("distance_km")
+  /// When the kitchen expects the food to be ready.
+  readyAt           DateTime       @map("ready_at") @db.Timestamptz
+  /// When offering to couriers starts (ready time minus the lead time).
+  dispatchFrom      DateTime       @map("dispatch_from") @db.Timestamptz
+  courierId         String?        @map("courier_id") @db.Uuid
+  pickupEtaAt       DateTime?      @map("pickup_eta_at") @db.Timestamptz
+  dropoffEtaAt      DateTime?      @map("dropoff_eta_at") @db.Timestamptz
+  /// Routing's pickup → drop-off estimate before correction, to learn correction factors from.
+  tripBaseSeconds   Int?           @map("trip_base_seconds")
+  assignedAt        DateTime?      @map("assigned_at") @db.Timestamptz
+  arrivedPickupAt   DateTime?      @map("arrived_pickup_at") @db.Timestamptz
+  pickedUpAt        DateTime?      @map("picked_up_at") @db.Timestamptz
+  arrivedDropoffAt  DateTime?      @map("arrived_dropoff_at") @db.Timestamptz
+  deliveredAt       DateTime?      @map("delivered_at") @db.Timestamptz
+  /// No courier found within the SLA (dispatch keeps trying).
+  unassignableAt    DateTime?      @map("unassignable_at") @db.Timestamptz
+  /// Offers made.
+  attempts          Int            @default(0)
+  failureReason     String?        @map("failure_reason")
+  failureNote       String?        @map("failure_note")
+  proofPublicId     String?        @map("proof_public_id")
+  proofFormat       String?        @map("proof_format")
+  proofResourceType String?        @map("proof_resource_type")
+  completionNote    String?        @map("completion_note")
+  cancelReason      String?        @map("cancel_reason")
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+
+  zone    Zone?                  @relation(fields: [zoneId], references: [id])
+  courier Courier?               @relation(fields: [courierId], references: [id])
+  offers  DeliveryOffer[]
+  history DeliveryStatusChange[]
+
+  @@index([status, dispatchFrom])
+  @@index([courierId, status])
+  @@index([status, updatedAt])
+  @@map("deliveries")
+  @@schema("dispatch")
+}
+
+/// A delivery offered to one courier, who accepts or declines before it expires.
+model DeliveryOffer {
+  id          String      @id @default(uuid()) @db.Uuid
+  deliveryId  String      @map("delivery_id") @db.Uuid
+  courierId   String      @map("courier_id") @db.Uuid
+  status      OfferStatus @default(pending)
+  score       Float
+  etaSeconds  Int?        @map("eta_seconds")
+  distanceKm  Float?      @map("distance_km")
+  offeredAt   DateTime    @default(now()) @map("offered_at") @db.Timestamptz
+  expiresAt   DateTime    @map("expires_at") @db.Timestamptz
+  respondedAt DateTime?   @map("responded_at") @db.Timestamptz
+
+  delivery Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  courier  Courier  @relation(fields: [courierId], references: [id])
+
+  @@index([status, expiresAt])
+  @@index([courierId, status])
+  @@index([deliveryId])
+  @@map("delivery_offers")
+  @@schema("dispatch")
+}
+
+model DeliveryStatusChange {
+  id         String          @id @default(uuid()) @db.Uuid
+  deliveryId String          @map("delivery_id") @db.Uuid
+  fromStatus DeliveryStatus? @map("from_status")
+  toStatus   DeliveryStatus  @map("to_status")
+  at         DateTime        @default(now()) @db.Timestamptz
+  /// Who (a courier or ops name); null for dispatch itself.
+  by         String?
+  note       String?
+
+  delivery Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+
+  @@index([deliveryId, at])
+  @@map("delivery_status_changes")
+  @@schema("dispatch")
+}
+
+/// Dispatch weights and timings (one row), editable by ops.
+model DispatchSettings {
+  id        Int      @id @default(1)
+  settings  Json
+  updatedBy String?  @map("updated_by")
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("dispatch_settings")
+  @@schema("dispatch")
+}
+
+/// Routing has no live traffic: actual trip times per zone and local hour correct its estimates.
+model EtaFactor {
+  zoneId  String @map("zone_id") @db.Uuid
+  /// 0–23, in the zone's time zone.
+  hour    Int
+  factor  Float  @default(1)
+  samples Int    @default(0)
+
+  zone Zone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+
+  @@id([zoneId, hour])
+  @@map("eta_factors")
+  @@schema("dispatch")
 }

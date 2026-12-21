@@ -2,16 +2,19 @@ import type { Logger } from '@dishpatch/common';
 import { customerDeleted, type EventEnvelope } from '@dishpatch/contracts';
 import { handleOnce, type MessageBus } from '@dishpatch/messaging';
 import type { Db } from '../infra/db.js';
+import type { OrdersService } from '../modules/orders/index.js';
 import { createReviewsService } from '../modules/reviews/index.js';
+import { subscribeToDeliveries } from './deliveries.js';
 
 export interface ConsumerDeps {
   bus: MessageBus;
   db: Db;
   logger: Logger;
+  orders: OrdersService;
 }
 
 /** Registers this service's event consumers. Wrap handlers in handleOnce() for idempotency. */
-export async function registerConsumers({ bus, db, logger }: ConsumerDeps): Promise<void> {
+export async function registerConsumers({ bus, db, logger, orders }: ConsumerDeps): Promise<void> {
   const reviews = createReviewsService({ db });
 
   await bus.subscribe({
@@ -26,4 +29,6 @@ export async function registerConsumers({ bus, db, logger }: ConsumerDeps): Prom
       logger.info({ customerId }, 'Unlinked a closed customer account from its orders');
     },
   });
+
+  await subscribeToDeliveries(bus, db, orders, logger);
 }

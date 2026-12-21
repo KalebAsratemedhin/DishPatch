@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import type { DeliveryStatus } from './dispatch.js';
 import { emailSchema } from './identity.js';
+import type { Vehicle } from './logistics.js';
 import { addressSchema, geoPointSchema, type Address, type GeoPoint } from './organization.js';
 
 /**
@@ -199,8 +201,21 @@ export interface Order {
   readyAt: string | null;
   externalRef: string | null;
   menuVersion: number;
+  /** Delivery orders once dispatch has them (logistics-service). */
+  delivery: OrderDelivery | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** What the restaurant sees of the delivery: who's coming and when. */
+export interface OrderDelivery {
+  status: DeliveryStatus;
+  courier: { name: string; phone: string | null; vehicle: Vehicle } | null;
+  /** When the courier should reach the restaurant. */
+  pickupEtaAt: string | null;
+  dropoffEtaAt: string | null;
+  /** No courier found in time; dispatch keeps trying. */
+  unassignable: boolean;
 }
 
 export type OrderActorKind = 'user' | 'api_key' | 'customer' | 'system';
@@ -254,6 +269,15 @@ export interface BranchLookup {
   active: boolean;
   location: GeoPoint;
   deliveryRadiusKm: number;
+  /** For couriers collecting orders. */
+  address?: {
+    line1: string;
+    line2: string | null;
+    city: string;
+    postalCode: string | null;
+    country: string;
+  };
+  phone?: string | null;
 }
 
 /** A signed-in customer's own orders (storefront "Your orders"). */

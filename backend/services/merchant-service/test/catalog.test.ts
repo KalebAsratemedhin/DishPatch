@@ -494,6 +494,9 @@ describe.skipIf(!databaseUrl)('internal lookups for order-service (database)', (
       active: true,
       location: { lat: 51.5072, lng: -0.1276 },
       deliveryRadiusKm: 4,
+      // For couriers: where to collect, and who to call.
+      address: expect.objectContaining({ line1: 'Mare Street 1', city: 'London', line2: null }),
+      phone: null,
     });
 
     const found = await api()

@@ -8,6 +8,7 @@ import {
   type Tenant,
 } from '@dishpatch/common';
 import {
+  ACTIVE_DELIVERY_STATUSES,
   ACTIVE_ORDER_STATUSES,
   canTransition,
   ORDER_STATUSES,
@@ -204,7 +205,13 @@ export function createOrdersService({
       },
     });
     const updated = toOrder(await tx.order.findUniqueOrThrow({ where: { id: order.id }, include }));
-    return { order: updated, events: transitionEvents(updated, order.status, reason, automatic) };
+    return {
+      order: updated,
+      events: transitionEvents(updated, order.status, reason, automatic, {
+        restaurantName: order.restaurantName,
+        branchName: order.branchName,
+      }),
+    };
   }
 
   function checkTransition(order: OrderWithItems, to: OrderStatus) {
@@ -212,6 +219,18 @@ export function createOrdersService({
       canTransition(order.status, to) &&
       // Customers collect pickup orders themselves: "picked up" is the end for them.
       !(order.fulfillment === 'pickup' && order.status === 'picked_up');
+    if (
+      allowed &&
+      order.fulfillment === 'delivery' &&
+      ['picked_up', 'delivered', 'failed'].includes(to) &&
+      (ACTIVE_DELIVERY_STATUSES as readonly string[]).includes(order.deliveryStatus ?? '')
+    ) {
+      throw new AppError(
+        409,
+        'COURIER_ON_IT',
+        'A Dishpatch courier has this delivery: it moves on as they pick it up and drop it off',
+      );
+    }
     if (!allowed) {
       throw new AppError(
         409,
@@ -222,6 +241,37 @@ export function createOrdersService({
   }
 
   return {
+    /** After a commit made elsewhere (event consumers): wake the relay, push to boards. */
+    announce,
+
+    /**
+     * Applies a delivery event (logistics) inside the consumer's transaction: stores what the
+     * restaurant should see, then walks the order through `steps` where the lifecycle allows
+     * (e.g. ready_for_pickup → picked_up when the courier collects it). Returns null for an
+     * unknown order.
+     */
+    async applyDelivery(
+      tx: Tx,
+      orderId: string,
+      fields: Prisma.OrderUpdateInput,
+      steps: OrderStatus[] = [],
+      actor: OrderActor = SYSTEM,
+      reason: string | null = null,
+    ): Promise<{ order: Order; events: EventEnvelope[] } | null> {
+      const found = await tx.order.findUnique({ where: { id: orderId }, include });
+      if (!found) return null;
+      let current = await tx.order.update({ where: { id: orderId }, data: fields, include });
+      const events: EventEnvelope[] = [];
+      for (const step of steps) {
+        if (!canTransition(current.status, step)) continue;
+        const changed = await applyTransition(tx, current, step, actor, reason, true);
+        events.push(...changed.events);
+        current = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include });
+      }
+      if (events.length > 0) await addToOutbox(tx, events);
+      return { order: toOrder(current), events };
+    },
+
     /**
      * Places an order from any channel: prices it from the live menu (merchant), checks the
      * delivery area, numbers it, and accepts it at once when the branch auto-accepts.

@@ -23,10 +23,6 @@ redis.on('error', (err) => logger.warn({ err: err.message }, 'Redis error'));
 const bus = new MessageBus({ url: config.RABBITMQ_URL, service: SERVICE, logger });
 const relay = new OutboxRelay({ db, bus, logger });
 
-await registerConsumers({ bus, db, logger });
-await bus.start();
-relay.start();
-
 const deps = {
   logger,
   internalToken: config.INTERNAL_API_TOKEN,
@@ -47,6 +43,10 @@ const deps = {
 };
 const orders = createOrdersService(deps);
 const app = buildApp(deps, orders);
+
+await registerConsumers({ bus, db, logger, orders });
+await bus.start();
+relay.start();
 
 // Orders nobody accepted in time are rejected (every instance may run this; updates are guarded).
 const sweep = setInterval(() => {

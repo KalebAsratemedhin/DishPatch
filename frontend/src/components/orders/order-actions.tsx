@@ -17,6 +17,7 @@ import {
 import { Textarea } from '@dishpatch/ui/components/textarea';
 import { errorMessage } from '@dishpatch/ui/lib/api-error';
 import { useTransitionOrderMutation, type BoardArgs } from '@/store/api/orders-api';
+import { courierHasIt } from './courier-line';
 
 interface Step {
   to: OrderStatus;
@@ -26,6 +27,8 @@ interface Step {
 
 /** The main next step for an order, as the kitchen sees it. */
 export function nextStep(order: Order): Step | null {
+  // Once a Dishpatch courier has it, their taps move it on.
+  if (courierHasIt(order) && ['ready_for_pickup', 'picked_up'].includes(order.status)) return null;
   switch (order.status) {
     case 'received':
       return { to: 'accepted', label: 'Accept', icon: Check };
@@ -34,8 +37,11 @@ export function nextStep(order: Order): Step | null {
     case 'preparing':
       return { to: 'ready_for_pickup', label: 'Mark ready', icon: PackageCheck };
     case 'ready_for_pickup':
-      return order.fulfillment === 'pickup'
-        ? { to: 'picked_up', label: 'Collected', icon: Check }
+      if (order.fulfillment === 'pickup')
+        return { to: 'picked_up', label: 'Collected', icon: Check };
+      // Dispatch is still looking: sending it another way takes it off dispatch.
+      return order.delivery
+        ? { to: 'picked_up', label: 'Sent with our own driver', icon: Truck }
         : { to: 'picked_up', label: 'Handed to courier', icon: Truck };
     case 'picked_up':
       return order.fulfillment === 'delivery'
@@ -52,7 +58,7 @@ export function stopStep(order: Order): { to: OrderStatus; label: string } | nul
   if (['accepted', 'preparing', 'ready_for_pickup'].includes(order.status)) {
     return { to: 'cancelled', label: 'Cancel order' };
   }
-  if (order.status === 'picked_up' && order.fulfillment === 'delivery') {
+  if (order.status === 'picked_up' && order.fulfillment === 'delivery' && !courierHasIt(order)) {
     return { to: 'failed', label: 'Delivery failed' };
   }
   return null;

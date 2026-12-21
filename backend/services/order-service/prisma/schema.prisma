@@ -87,6 +87,14 @@ model Order {
   externalRef     String?     @map("external_ref")
   /// De-duplicates retried submissions (Idempotency-Key, or a partner's order id).
   idempotencyKey  String?     @map("idempotency_key")
+  /// Delivery orders, from logistics' delivery events (null until dispatch has the order).
+  deliveryStatus       String?   @map("delivery_status")
+  courierName          String?   @map("courier_name")
+  courierPhone         String?   @map("courier_phone")
+  courierVehicle       String?   @map("courier_vehicle")
+  pickupEtaAt          DateTime? @map("pickup_eta_at") @db.Timestamptz
+  dropoffEtaAt         DateTime? @map("dropoff_eta_at") @db.Timestamptz
+  deliveryUnassignable Boolean   @default(false) @map("delivery_unassignable")
   createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz
 

@@ -7,6 +7,7 @@ import { formatMoney } from '@dishpatch/ui/lib/money';
 import { ago, channelLabel, clockTime, itemsSummary } from '@/lib/orders';
 import { cn } from '@dishpatch/ui/lib/utils';
 import type { BoardArgs } from '@/store/api/orders-api';
+import { CourierLine } from './courier-line';
 import { OrderActions } from './order-actions';
 
 const mmss = (ms: number) => {
@@ -109,6 +110,8 @@ export function OrderCard({
           </span>
         )}
       </div>
+
+      <CourierLine order={order} />
 
       <OrderActions order={order} board={board} stretch />
     </article>

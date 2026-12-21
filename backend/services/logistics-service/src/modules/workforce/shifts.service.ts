@@ -39,11 +39,12 @@ const live = { status: { not: 'cancelled' as const } };
 
 const HOUR = 3_600_000;
 /** Clocked-in couriers are clocked out this long after their shift ends. */
-export const AUTO_CLOCK_OUT_GRACE_MS = 30 * 60_000;
+export { AUTO_CLOCK_OUT_GRACE_MS } from './availability.js';
+import { AUTO_CLOCK_OUT_GRACE_MS } from './availability.js';
 
 /** Zones, shift planning, and couriers' shifts: signing up, clocking in and out, breaks. */
 export function createShiftsService(
-  { db, events, now = () => new Date() }: WorkforceDeps,
+  { db, events, dispatch, now = () => new Date() }: WorkforceDeps,
   couriers: CouriersService,
 ) {
   async function zoneOf(zoneId: string) {
@@ -540,6 +541,7 @@ export function createShiftsService(
         ]);
       });
       events.notify();
+      dispatch?.kick();
       return this.home(userId);
     },
 
@@ -585,6 +587,7 @@ export function createShiftsService(
         if (out.length) await addToOutbox(tx, out);
       });
       events.notify();
+      dispatch?.kick();
       return this.home(userId);
     },
 
