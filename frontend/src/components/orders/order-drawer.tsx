@@ -13,14 +13,14 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Sheet } from '@/components/ui/sheet';
-import { Skeleton } from '@/components/ui/skeleton';
-import { errorMessage } from '@/lib/api-error';
-import { formatDelta, formatMoney } from '@/lib/money';
+import { Badge } from '@dishpatch/ui/components/badge';
+import { Button } from '@dishpatch/ui/components/button';
+import { Sheet } from '@dishpatch/ui/components/sheet';
+import { Skeleton } from '@dishpatch/ui/components/skeleton';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
+import { formatDelta, formatMoney } from '@dishpatch/ui/lib/money';
 import { channelLabel, clockTime, statusLabel, STATUS_LABELS, STATUS_TONE } from '@/lib/orders';
-import { cn } from '@/lib/utils';
+import { cn } from '@dishpatch/ui/lib/utils';
 import { useGetOrderQuery, useSetPrepTimeMutation, type BoardArgs } from '@/store/api/orders-api';
 import { OrderActions } from './order-actions';
 

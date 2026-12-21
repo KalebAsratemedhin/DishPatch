@@ -1,10 +1,10 @@
 'use client';
 
 import { toast } from 'sonner';
-import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { Alert, AlertAction, AlertDescription, AlertTitle } from '@dishpatch/ui/components/alert';
+import { Button } from '@dishpatch/ui/components/button';
 import { useSession } from '@/hooks/use-session';
-import { errorMessage } from '@/lib/api-error';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
 import { useResendVerificationMutation } from '@/store/api/identity-api';
 
 export function VerifyEmailNotice() {

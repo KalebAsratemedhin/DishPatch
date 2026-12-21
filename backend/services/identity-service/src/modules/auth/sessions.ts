@@ -10,6 +10,118 @@ export interface SessionDenylist {
 /** A refresh token reused within this window was most likely a concurrent refresh, not theft. */
 const ROTATION_GRACE_MS = 30_000;
 
+/** A stored refresh token, whoever owns it (a staff user or a customer). */
+interface StoredToken {
+  id: string;
+  ownerId: string;
+  sessionId: string;
+  expiresAt: Date;
+  revokedAt: Date | null;
+  rotatedAt: Date | null;
+}
+
+/** Where one kind of account keeps its refresh tokens. */
+export interface RefreshTokenStore {
+  findByHash(tokenHash: string): Promise<StoredToken | null>;
+  /** Marks a token rotated, if it is still live. False when another rotation won. */
+  claim(id: string, at: Date): Promise<boolean>;
+  create(token: {
+    ownerId: string;
+    sessionId: string;
+    tokenHash: string;
+    userAgent?: string;
+    expiresAt: Date;
+  }): Promise<void>;
+  revokeSession(sessionId: string, at: Date): Promise<void>;
+  openSessionsOf(ownerId: string): Promise<string[]>;
+}
+
+const pick = <
+  T extends {
+    id: string;
+    sessionId: string;
+    expiresAt: Date;
+    revokedAt: Date | null;
+    rotatedAt: Date | null;
+  },
+>(
+  row: T | null,
+  ownerId: (row: T) => string,
+): StoredToken | null =>
+  row && {
+    id: row.id,
+    ownerId: ownerId(row),
+    sessionId: row.sessionId,
+    expiresAt: row.expiresAt,
+    revokedAt: row.revokedAt,
+    rotatedAt: row.rotatedAt,
+  };
+
+/** Staff users' refresh tokens. */
+export const userTokenStore = (db: Db): RefreshTokenStore => ({
+  async findByHash(tokenHash) {
+    return pick(await db.refreshToken.findUnique({ where: { tokenHash } }), (r) => r.userId);
+  },
+  async claim(id, at) {
+    const claimed = await db.refreshToken.updateMany({
+      where: { id, revokedAt: null },
+      data: { revokedAt: at, rotatedAt: at },
+    });
+    return claimed.count > 0;
+  },
+  async create({ ownerId, ...token }) {
+    await db.refreshToken.create({ data: { ...token, userId: ownerId } });
+  },
+  async revokeSession(sessionId, at) {
+    await db.refreshToken.updateMany({
+      where: { sessionId, revokedAt: null },
+      data: { revokedAt: at },
+    });
+  },
+  async openSessionsOf(userId) {
+    const rows = await db.refreshToken.findMany({
+      where: { userId, revokedAt: null },
+      select: { sessionId: true },
+      distinct: ['sessionId'],
+    });
+    return rows.map((row) => row.sessionId);
+  },
+});
+
+/** Customers' refresh tokens. */
+export const customerTokenStore = (db: Db): RefreshTokenStore => ({
+  async findByHash(tokenHash) {
+    return pick(
+      await db.customerRefreshToken.findUnique({ where: { tokenHash } }),
+      (r) => r.customerId,
+    );
+  },
+  async claim(id, at) {
+    const claimed = await db.customerRefreshToken.updateMany({
+      where: { id, revokedAt: null },
+      data: { revokedAt: at, rotatedAt: at },
+    });
+    return claimed.count > 0;
+  },
+  async create({ ownerId, ...token }) {
+    await db.customerRefreshToken.create({ data: { ...token, customerId: ownerId } });
+  },
+  async revokeSession(sessionId, at) {
+    await db.customerRefreshToken.updateMany({
+      where: { sessionId, revokedAt: null },
+      data: { revokedAt: at },
+    });
+  },
+  async openSessionsOf(customerId) {
+    const rows = await db.customerRefreshToken.findMany({
+      where: { customerId, revokedAt: null },
+      select: { sessionId: true },
+      distinct: ['sessionId'],
+    });
+    return rows.map((row) => row.sessionId);
+  },
+});
+
 export interface IssuedRefreshToken {
   sessionId: string;
   refreshToken: string;
@@ -22,25 +134,23 @@ export interface IssuedRefreshToken {
  */
 export class Sessions {
   constructor(
-    private readonly db: Db,
+    private readonly store: RefreshTokenStore,
     private readonly denylist: SessionDenylist,
     private readonly ttlDays: number,
     private readonly logger: Logger,
   ) {}
 
-  /** Starts a session (a sign-in). */
-  async start(userId: string, userAgent?: string): Promise<IssuedRefreshToken> {
-    return this.issue(userId, globalThis.crypto.randomUUID(), userAgent);
+  /** Starts a session (a sign-in) for a user or customer. */
+  async start(ownerId: string, userAgent?: string): Promise<IssuedRefreshToken> {
+    return this.issue(ownerId, globalThis.crypto.randomUUID(), userAgent);
   }
 
   /** Swaps a refresh token for a new one in the same session. */
   async rotate(
     refreshToken: string,
     userAgent?: string,
-  ): Promise<IssuedRefreshToken & { userId: string }> {
-    const row = await this.db.refreshToken.findUnique({
-      where: { tokenHash: hashToken(refreshToken) },
-    });
+  ): Promise<IssuedRefreshToken & { ownerId: string }> {
+    const row = await this.store.findByHash(hashToken(refreshToken));
     if (!row) throw new UnauthorizedError('Session not found');
 
     const now = Date.now();
@@ -57,41 +167,28 @@ export class Sessions {
     if (row.expiresAt.getTime() <= now) throw new UnauthorizedError('Session has expired');
 
     // Claim the token atomically: of two concurrent rotations, only one wins.
-    const claimed = await this.db.refreshToken.updateMany({
-      where: { id: row.id, revokedAt: null },
-      data: { revokedAt: new Date(now), rotatedAt: new Date(now) },
-    });
-    if (claimed.count === 0) {
+    if (!(await this.store.claim(row.id, new Date(now)))) {
       throw new AppError(401, 'REFRESH_CONFLICT', 'Session was just refreshed elsewhere');
     }
-    const issued = await this.issue(row.userId, row.sessionId, userAgent);
-    return { ...issued, userId: row.userId };
+    const issued = await this.issue(row.ownerId, row.sessionId, userAgent);
+    return { ...issued, ownerId: row.ownerId };
   }
 
   /** Signs out the session a refresh token belongs to. Unknown tokens are ignored. */
   async endByToken(refreshToken: string): Promise<void> {
-    const row = await this.db.refreshToken.findUnique({
-      where: { tokenHash: hashToken(refreshToken) },
-      select: { sessionId: true },
-    });
+    const row = await this.store.findByHash(hashToken(refreshToken));
     if (row) await this.endSession(row.sessionId);
   }
 
-  /** Signs the user out everywhere (e.g. after a password reset). */
-  async endAllForUser(userId: string): Promise<void> {
-    const sessions = await this.db.refreshToken.findMany({
-      where: { userId, revokedAt: null },
-      select: { sessionId: true },
-      distinct: ['sessionId'],
-    });
-    for (const { sessionId } of sessions) await this.endSession(sessionId);
+  /** Signs the account out everywhere (e.g. after a password reset). */
+  async endAllForUser(ownerId: string): Promise<void> {
+    for (const sessionId of await this.store.openSessionsOf(ownerId)) {
+      await this.endSession(sessionId);
+    }
   }
 
   async endSession(sessionId: string): Promise<void> {
-    await this.db.refreshToken.updateMany({
-      where: { sessionId, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
+    await this.store.revokeSession(sessionId, new Date());
     try {
       await this.denylist.revoke(sessionId);
     } catch (err) {
@@ -101,20 +198,18 @@ export class Sessions {
   }
 
   private async issue(
-    userId: string,
+    ownerId: string,
     sessionId: string,
     userAgent?: string,
   ): Promise<IssuedRefreshToken> {
     const refreshToken = randomToken();
     const expiresAt = new Date(Date.now() + this.ttlDays * 86_400_000);
-    await this.db.refreshToken.create({
-      data: {
-        userId,
-        sessionId,
-        tokenHash: hashToken(refreshToken),
-        userAgent: userAgent?.slice(0, 300),
-        expiresAt,
-      },
+    await this.store.create({
+      ownerId,
+      sessionId,
+      tokenHash: hashToken(refreshToken),
+      userAgent: userAgent?.slice(0, 300),
+      expiresAt,
     });
     return { sessionId, refreshToken, expiresAt };
   }

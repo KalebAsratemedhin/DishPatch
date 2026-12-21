@@ -3,7 +3,7 @@
 import { GripVertical } from 'lucide-react';
 import { Reorder, useDragControls } from 'motion/react';
 import { useRef, useState, type ReactNode } from 'react';
-import { cn } from '@/lib/utils';
+import { cn } from '@dishpatch/ui/lib/utils';
 
 /**
  * A vertical list reordered by dragging a handle. The order is local while dragging and is

@@ -1,4 +1,4 @@
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton } from '@dishpatch/ui/components/skeleton';
 
 export default function Loading() {
   return (

@@ -2,7 +2,7 @@
 # Works out which deployable services need a new image.
 #
 # A deployable is any directory with a Dockerfile under backend/services/<name>/,
-# plus frontend/ (deployed as "frontend").
+# plus frontend/ and storefront/ (deployed under those names).
 #
 # Usage: changed-services.sh <before-sha> <head-sha> [requested]
 #   requested: "" (auto-detect from the diff), "all", or a comma-separated list of names.
@@ -20,7 +20,7 @@ OUT="${GITHUB_OUTPUT:-/dev/stdout}"
 # Discover deployables: parallel lists of names and directories.
 NAMES=()
 DIRS=()
-for dockerfile in backend/services/*/Dockerfile frontend/Dockerfile; do
+for dockerfile in backend/services/*/Dockerfile frontend/Dockerfile storefront/Dockerfile; do
   [ -f "$dockerfile" ] || continue
   dir="$(dirname "$dockerfile")"
   NAMES+=("$(basename "$dir")")
@@ -54,6 +54,14 @@ else
     for i in "${!NAMES[@]}"; do
       if grep -q "^${DIRS[$i]}/" <<< "$changed"; then SELECTED+=("${NAMES[$i]}"); fi
     done
+    # The shared web UI only goes into the two web apps.
+    if grep -q '^packages/ui/' <<< "$changed"; then
+      for web in frontend storefront; do
+        if dir_of "$web" > /dev/null && [[ ! " ${SELECTED[*]:-} " =~ " ${web} " ]]; then
+          SELECTED+=("$web")
+        fi
+      done
+    fi
   fi
 fi
 

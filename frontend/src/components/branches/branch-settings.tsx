@@ -4,14 +4,20 @@ import { ClipboardList, Clock, Store } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
-import { FullPageMessage, FullPageSpinner } from '@/components/full-page-status';
+import { FullPageMessage, FullPageSpinner } from '@dishpatch/ui/components/full-page-status';
 import { PageHeader } from '@/components/page-header';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Button, buttonVariants } from '@dishpatch/ui/components/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@dishpatch/ui/components/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dishpatch/ui/components/tabs';
 import { OrderSettingsForm } from '@/components/orders/order-settings-form';
 import { useActiveOrganization } from '@/hooks/use-organization';
-import { errorMessage, errorStatus } from '@/lib/api-error';
+import { errorMessage, errorStatus } from '@dishpatch/ui/lib/api-error';
 import {
   useGetBranchQuery,
   useSetServiceHoursMutation,

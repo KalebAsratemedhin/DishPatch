@@ -4,7 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import type { GeoPoint } from '@dishpatch/contracts';
 import type * as Leaflet from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
-import { cn } from '@/lib/utils';
+import { cn } from '@dishpatch/ui/lib/utils';
 
 /** Public OpenStreetMap tiles (their usage policy requires this attribution). */
 const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';

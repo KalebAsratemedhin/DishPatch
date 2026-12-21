@@ -25,6 +25,7 @@ export function internalRoutes(members: MembersService, branches: BranchDirector
     const lookup: BranchLookup = {
       id: branch.id,
       organizationId: branch.organizationId,
+      organizationName: branch.organizationName,
       name: branch.name,
       timezone: branch.timezone,
       active: branch.active,

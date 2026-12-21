@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useSession } from '@/hooks/use-session';
 import { homePathFor } from '@/lib/roles';
-import { cn } from '@/lib/utils';
+import { cn } from '@dishpatch/ui/lib/utils';
 import { Logo } from './logo';
 
 const links = [

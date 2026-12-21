@@ -1,0 +1,747 @@
+'use client';
+
+import {
+  publicOrderBody,
+  type CartProblem,
+  type Fulfillment,
+  type PlacedOrder,
+  type PublicMenu,
+  type PublicMenuItem,
+} from '@dishpatch/contracts';
+import {
+  Bike,
+  CheckCircle2,
+  Clock,
+  ImageIcon,
+  Mail,
+  Minus,
+  Phone,
+  Plus,
+  ShoppingBag,
+  Trash2,
+  User,
+} from 'lucide-react';
+import Link from 'next/link';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { ChoiceCards } from '@dishpatch/ui/components/choice-cards';
+import { Field, FormError, invalid } from '@dishpatch/ui/components/field';
+import { FullPageMessage, FullPageSpinner } from '@dishpatch/ui/components/full-page-status';
+import { DishDialog } from '@dishpatch/ui/menu/dish-dialog';
+import { scheduleSummary } from '@dishpatch/ui/menu/format';
+import { Badge } from '@dishpatch/ui/components/badge';
+import { Button, buttonVariants } from '@dishpatch/ui/components/button';
+import { Input } from '@dishpatch/ui/components/input';
+import { Sheet } from '@dishpatch/ui/components/sheet';
+import { Textarea } from '@dishpatch/ui/components/textarea';
+import { errorCode, errorDetails, errorMessage, errorStatus } from '@dishpatch/ui/lib/api-error';
+import { validate, type FieldErrors } from '@dishpatch/ui/lib/form';
+import { formatMoney } from '@dishpatch/ui/lib/money';
+import { cn } from '@dishpatch/ui/lib/utils';
+import { useGetMenuQuery, usePlaceOrderMutation, useSession } from '@/store';
+
+/** What the cart keeps between visits: ids only, re-read against the live menu. */
+interface SavedLine {
+  itemId: string;
+  optionIds: string[];
+  quantity: number;
+}
+interface Line extends SavedLine {
+  item: PublicMenuItem;
+}
+interface Contact {
+  name: string;
+  phone: string;
+  email: string;
+}
+
+const cartKey = (branchId: string) => `dishpatch.cart.${branchId}`;
+const CONTACT_KEY = 'dishpatch.customer';
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+const unitPrice = (line: Line) =>
+  line.item.priceMinor +
+  line.item.modifierGroups
+    .flatMap((g) => g.options)
+    .filter((o) => line.optionIds.includes(o.id))
+    .reduce((sum, o) => sum + o.priceDeltaMinor, 0);
+
+const optionNames = (line: Line) =>
+  line.item.modifierGroups
+    .flatMap((g) => g.options)
+    .filter((o) => line.optionIds.includes(o.id))
+    .map((o) => o.name)
+    .join(', ');
+
+/** A branch's public ordering page: browse the live menu, build a cart, check out. No sign-in. */
+export function OrderingPage({ branchId }: { branchId: string }) {
+  const menu = useGetMenuQuery(branchId, { refetchOnFocus: true });
+
+  if (menu.isLoading) return <FullPageSpinner label="Loading the menu" />;
+  if (!menu.data) {
+    const missing = errorStatus(menu.error) === 404;
+    return (
+      <FullPageMessage
+        title={missing ? 'We couldn’t find this restaurant' : 'The menu didn’t load'}
+        description={missing ? 'Check the link you were given.' : errorMessage(menu.error)}
+        action={!missing && <Button onClick={() => menu.refetch()}>Try again</Button>}
+      />
+    );
+  }
+  return <Storefront menu={menu.data} refetch={() => menu.refetch()} />;
+}
+
+function Storefront({ menu, refetch }: { menu: PublicMenu; refetch: () => void }) {
+  const items = useMemo(
+    () => new Map(menu.categories.flatMap((c) => c.items).map((i) => [i.id, i])),
+    [menu.categories],
+  );
+  // Mounted only once the menu has loaded (in the browser), so storage can be read directly.
+  const [saved, setSaved] = useState<SavedLine[]>(() => readJson(cartKey(menu.branchId), []));
+  const [open, setOpen] = useState<PublicMenuItem | null>(null);
+  const [checkout, setCheckout] = useState(false);
+  const [placed, setPlaced] = useState<PlacedOrder | null>(null);
+
+  useEffect(() => {
+    localStorage.setItem(cartKey(menu.branchId), JSON.stringify(saved));
+  }, [menu.branchId, saved]);
+  useEffect(() => {
+    document.title = `Order from ${menu.branchName}`;
+  }, [menu.branchName]);
+
+  // Lines whose dish has left the menu drop out; sold-out ones stay so the customer sees why.
+  const lines: Line[] = saved.flatMap((l) => {
+    const item = items.get(l.itemId);
+    return item ? [{ ...l, item }] : [];
+  });
+  const count = lines.reduce((n, l) => n + l.quantity, 0);
+  const total = lines.reduce((sum, l) => sum + unitPrice(l) * l.quantity, 0);
+  const canOrder = menu.acceptingOrders && menu.openNow;
+
+  function add(item: PublicMenuItem, optionIds: string[], quantity: number) {
+    const ids = [...optionIds].sort();
+    setSaved((current) => {
+      const same = current.find((l) => l.itemId === item.id && l.optionIds.join() === ids.join());
+      if (same) {
+        return current.map((l) =>
+          l === same ? { ...l, quantity: Math.min(50, l.quantity + quantity) } : l,
+        );
+      }
+      return [...current, { itemId: item.id, optionIds: ids, quantity }];
+    });
+  }
+  const setQuantity = (index: number, quantity: number) =>
+    setSaved((current) =>
+      current
+        .filter((l) => items.has(l.itemId))
+        .map((l, i) => (i === index ? { ...l, quantity: Math.min(50, quantity) } : l))
+        .filter((l) => l.quantity > 0),
+    );
+
+  if (placed) {
+    return (
+      <Confirmation
+        order={placed}
+        branchName={menu.branchName}
+        onAgain={() => {
+          setPlaced(null);
+          window.scrollTo({ top: 0 });
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="flex flex-1 flex-col bg-background">
+      <header className="bg-espresso text-cream">
+        <div className="mx-auto w-full max-w-6xl px-5 pt-10 pb-8 sm:px-8">
+          <p className="text-xs tracking-[0.2em] text-cream/60 uppercase">Order from</p>
+          <h1 className="mt-1 font-heading text-4xl font-semibold">{menu.branchName}</h1>
+          <p className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+            <OpenChip menu={menu} />
+            <span className="text-cream/60">Pickup or delivery · prices in {menu.currency}</span>
+          </p>
+        </div>
+      </header>
+
+      {menu.categories.length > 1 && (
+        <nav className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur-sm">
+          <div className="mx-auto flex w-full max-w-6xl gap-1.5 overflow-x-auto px-5 py-3 [scrollbar-width:none] sm:px-8">
+            {menu.categories.map((c) => (
+              <a
+                key={c.id}
+                href={`#cat-${c.id}`}
+                className="h-8 shrink-0 rounded-lg px-3 text-sm leading-8 whitespace-nowrap text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                {c.name}
+              </a>
+            ))}
+          </div>
+        </nav>
+      )}
+
+      <main className="mx-auto grid w-full max-w-6xl flex-1 items-start gap-8 px-5 py-8 pb-28 sm:px-8 lg:grid-cols-[1fr_22rem] lg:pb-12">
+        <div className="grid gap-10">
+          {!canOrder && (
+            <p className="rounded-2xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
+              {menu.acceptingOrders
+                ? `${menu.branchName} is closed right now. You can look through the menu and order when it opens.`
+                : `${menu.branchName} isn’t taking orders right now. Please try again a little later.`}
+            </p>
+          )}
+          {menu.categories.length === 0 && (
+            <p className="py-16 text-center text-muted-foreground">Nothing on the menu here yet.</p>
+          )}
+          {menu.categories.map((c) => (
+            <section key={c.id} id={`cat-${c.id}`} className="scroll-mt-20">
+              <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h2 className="font-heading text-2xl font-semibold">{c.name}</h2>
+                {c.schedule && (
+                  <span className="inline-flex items-center gap-1 text-sm text-muted-foreground">
+                    <Clock className="size-3.5" /> {scheduleSummary(c.schedule)}
+                  </span>
+                )}
+                {c.description && (
+                  <p className="w-full text-sm text-muted-foreground">{c.description}</p>
+                )}
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {c.items.map((item) => (
+                  <DishCard
+                    key={item.id}
+                    item={item}
+                    currency={menu.currency}
+                    inCart={saved
+                      .filter((l) => l.itemId === item.id)
+                      .reduce((n, l) => n + l.quantity, 0)}
+                    onOpen={() => setOpen(item)}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+
+        <aside className="hidden rounded-[1.5rem] border bg-card p-5 lg:sticky lg:top-20 lg:grid lg:gap-4">
+          <h2 className="font-heading text-xl font-semibold">Your order</h2>
+          <CartLines lines={lines} currency={menu.currency} onQuantity={setQuantity} />
+          {lines.length > 0 && (
+            <>
+              <div className="flex justify-between border-t pt-3 font-semibold">
+                <span>Total</span>
+                <span className="tabular-nums">{formatMoney(total, menu.currency)}</span>
+              </div>
+              <Button size="lg" disabled={!canOrder} onClick={() => setCheckout(true)}>
+                Check out
+              </Button>
+            </>
+          )}
+        </aside>
+      </main>
+
+      {count > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 p-3 backdrop-blur-sm lg:hidden">
+          <Button size="lg" className="w-full justify-between" onClick={() => setCheckout(true)}>
+            <span>
+              View order · {count} {count === 1 ? 'item' : 'items'}
+            </span>
+            <span className="tabular-nums">{formatMoney(total, menu.currency)}</span>
+          </Button>
+        </div>
+      )}
+
+      {open && (
+        <DishDialog
+          item={open}
+          currency={menu.currency}
+          onClose={() => setOpen(null)}
+          onAdd={
+            canOrder
+              ? (optionIds, quantity) => {
+                  add(open, optionIds, quantity);
+                  setOpen(null);
+                }
+              : undefined
+          }
+        />
+      )}
+
+      <Checkout
+        open={checkout}
+        onOpenChange={setCheckout}
+        menu={menu}
+        lines={lines}
+        total={total}
+        canOrder={canOrder}
+        onQuantity={setQuantity}
+        onProblem={refetch}
+        onPlaced={(order) => {
+          setSaved([]);
+          setCheckout(false);
+          setPlaced(order);
+          window.scrollTo({ top: 0 });
+        }}
+      />
+    </div>
+  );
+}
+
+function OpenChip({ menu }: { menu: PublicMenu }) {
+  const [label, tone] = !menu.acceptingOrders
+    ? ['Not taking orders', 'bg-saffron/20 text-saffron']
+    : menu.openNow
+      ? ['Open now', 'bg-success/20 text-[#8fe0b0]']
+      : ['Closed now', 'bg-cream/10 text-cream/80'];
+  return <span className={cn('rounded-md px-2 py-0.5 text-xs font-medium', tone)}>{label}</span>;
+}
+
+function DishCard({
+  item,
+  currency,
+  inCart,
+  onOpen,
+}: {
+  item: PublicMenuItem;
+  currency: string;
+  inCart: number;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cn(
+        'flex gap-4 rounded-2xl border bg-card p-3 text-left transition-colors hover:border-input-hover focus-visible:ring-4 focus-visible:ring-primary/20 focus-visible:outline-none',
+        inCart > 0 && 'border-primary/50',
+        !item.availableNow && 'opacity-60',
+      )}
+    >
+      <span className="min-w-0 flex-1 py-1 pl-1">
+        <span className="block font-medium">{item.name}</span>
+        {item.description && (
+          <span className="mt-0.5 line-clamp-2 block text-sm text-muted-foreground">
+            {item.description}
+          </span>
+        )}
+        <span className="mt-2 flex flex-wrap items-center gap-2">
+          <span className="text-sm font-semibold tabular-nums">
+            {formatMoney(item.priceMinor, currency)}
+          </span>
+          {item.unavailableReason === 'sold_out' && (
+            <Badge size="sm" variant="destructive">
+              Sold out
+            </Badge>
+          )}
+          {item.unavailableReason === 'not_now' && (
+            <Badge size="sm">{item.schedule ? scheduleSummary(item.schedule) : 'Not now'}</Badge>
+          )}
+          {inCart > 0 && (
+            <Badge size="sm" variant="primary">
+              {inCart} in your order
+            </Badge>
+          )}
+        </span>
+      </span>
+      {item.image ? (
+        // eslint-disable-next-line @next/next/no-img-element -- Cloudinary resizes it
+        <img
+          src={item.image.thumbUrl}
+          alt=""
+          className="size-24 shrink-0 rounded-xl object-cover"
+        />
+      ) : (
+        <span className="flex size-24 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground/50">
+          <ImageIcon className="size-5" />
+        </span>
+      )}
+    </button>
+  );
+}
+
+function CartLines({
+  lines,
+  currency,
+  onQuantity,
+  problems,
+}: {
+  lines: Line[];
+  currency: string;
+  onQuantity: (index: number, quantity: number) => void;
+  /** Messages from the last attempt, by line. */
+  problems?: Map<number, string>;
+}) {
+  if (lines.length === 0) {
+    return (
+      <p className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+        Your order is empty. Tap a dish to add it.
+      </p>
+    );
+  }
+  return (
+    <ul className="grid gap-3">
+      {lines.map((line, i) => {
+        const problem =
+          problems?.get(i) ??
+          (line.item.unavailableReason === 'sold_out'
+            ? 'Sold out: remove it to continue'
+            : line.item.unavailableReason === 'not_now'
+              ? 'Not served right now: remove it to continue'
+              : undefined);
+        return (
+          <li key={`${line.itemId}:${line.optionIds.join()}`} className="grid gap-1.5">
+            <div className="flex items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">{line.item.name}</p>
+                {line.optionIds.length > 0 && (
+                  <p className="text-sm text-muted-foreground">{optionNames(line)}</p>
+                )}
+              </div>
+              <span className="text-sm font-medium tabular-nums">
+                {formatMoney(unitPrice(line) * line.quantity, currency)}
+              </span>
+            </div>
+            <div className="flex items-center gap-1 self-start rounded-lg border">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={line.quantity === 1 ? `Remove ${line.item.name}` : 'One less'}
+                onClick={() => onQuantity(i, line.quantity - 1)}
+              >
+                {line.quantity === 1 ? <Trash2 /> : <Minus />}
+              </Button>
+              <span className="w-6 text-center text-sm tabular-nums">{line.quantity}</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label="One more"
+                disabled={line.quantity >= 50}
+                onClick={() => onQuantity(i, line.quantity + 1)}
+              >
+                <Plus />
+              </Button>
+            </div>
+            {problem && <p className="text-sm font-medium text-destructive">{problem}</p>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Checkout({
+  open,
+  onOpenChange,
+  menu,
+  lines,
+  total,
+  canOrder,
+  onQuantity,
+  onProblem,
+  onPlaced,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  menu: PublicMenu;
+  lines: Line[];
+  total: number;
+  canOrder: boolean;
+  onQuantity: (index: number, quantity: number) => void;
+  onProblem: () => void;
+  onPlaced: (order: PlacedOrder) => void;
+}) {
+  const session = useSession();
+  const [contact, setContact] = useState<Contact>(() =>
+    readJson(CONTACT_KEY, { name: '', phone: '', email: '' }),
+  );
+  // A signed-in customer's details win over what this browser remembered.
+  const account = session.customer;
+  const [filledFrom, setFilledFrom] = useState<string | null>(null);
+  if (account && filledFrom !== account.id) {
+    setFilledFrom(account.id);
+    setContact({ name: account.name, email: account.email, phone: account.phone ?? '' });
+  }
+  const [fulfillment, setFulfillment] = useState<Fulfillment>('pickup');
+  const [address, setAddress] = useState({
+    line1: '',
+    line2: '',
+    postalCode: '',
+    city: '',
+    country: '',
+    instructions: '',
+  });
+  const [notes, setNotes] = useState('');
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [problems, setProblems] = useState<Map<number, string>>(() => new Map());
+  // One key per attempt to buy this cart: a retry after a dropped connection can't order twice.
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+  const [place, placing] = usePlaceOrderMutation();
+
+  const blocked = lines.some((l) => !l.item.availableNow);
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const result = validate(publicOrderBody, {
+      channel: 'web',
+      fulfillment,
+      customer: contact,
+      deliveryAddress: fulfillment === 'delivery' ? address : null,
+      items: lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity, optionIds: l.optionIds })),
+      notes,
+    });
+    setErrors(result.errors ?? {});
+    setFormError(result.errors ? 'Check the highlighted details.' : null);
+    if (!result.data) return;
+    localStorage.setItem(CONTACT_KEY, JSON.stringify(contact));
+    try {
+      const order = await place({
+        ...result.data,
+        branchId: menu.branchId,
+        idempotencyKey,
+      }).unwrap();
+      setIdempotencyKey(crypto.randomUUID());
+      setProblems(new Map());
+      onPlaced(order);
+    } catch (error) {
+      const code = errorCode(error);
+      if (code === 'ORDER_INVALID') {
+        const found = errorDetails<{ problems: CartProblem[] }>(error)?.problems ?? [];
+        setProblems(new Map(found.flatMap((p) => (p.line === null ? [] : [[p.line, p.message]]))));
+        // Something changed since the menu loaded (sold out, price, closing): show the latest.
+        setIdempotencyKey(crypto.randomUUID());
+        onProblem();
+      }
+      if (code === 'ADDRESS_NOT_FOUND' || code === 'OUT_OF_DELIVERY_AREA') {
+        setErrors({ 'deliveryAddress.line1': errorMessage(error) });
+        setIdempotencyKey(crypto.randomUUID());
+      }
+      setFormError(errorMessage(error));
+    }
+  }
+
+  const err = (path: string) => errors[path];
+  const setField = (key: keyof typeof address) => (e: { target: { value: string } }) =>
+    setAddress((a) => ({ ...a, [key]: e.target.value }));
+
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Your order"
+      description={menu.branchName}
+      footer={
+        <Button
+          type="submit"
+          form="checkout"
+          size="lg"
+          className="w-full justify-between"
+          disabled={!canOrder || blocked || lines.length === 0 || placing.isLoading}
+        >
+          <span>{placing.isLoading ? 'Placing your order…' : 'Place order'}</span>
+          <span className="tabular-nums">{formatMoney(total, menu.currency)}</span>
+        </Button>
+      }
+    >
+      <form id="checkout" onSubmit={onSubmit} noValidate className="grid gap-7">
+        <FormError message={formError} />
+        <section className="grid gap-3">
+          <CartLines
+            lines={lines}
+            currency={menu.currency}
+            onQuantity={onQuantity}
+            problems={problems}
+          />
+          {lines.length > 0 && (
+            <div className="flex justify-between border-t pt-3 font-semibold">
+              <span>Total</span>
+              <span className="tabular-nums">{formatMoney(total, menu.currency)}</span>
+            </div>
+          )}
+          <p className="text-sm text-muted-foreground">You pay the restaurant directly.</p>
+        </section>
+
+        <section className="grid gap-4">
+          <h3 className="font-heading text-lg font-semibold">How do you want it?</h3>
+          <ChoiceCards
+            name="fulfillment"
+            columns={2}
+            value={fulfillment}
+            onValueChange={setFulfillment}
+            options={[
+              {
+                value: 'pickup',
+                label: 'Pickup',
+                icon: ShoppingBag,
+                description: 'Collect it yourself',
+              },
+              { value: 'delivery', label: 'Delivery', icon: Bike, description: 'To your door' },
+            ]}
+          />
+          {fulfillment === 'delivery' && (
+            <div className="grid gap-3">
+              <Field id="co-line1" label="Street address" error={err('deliveryAddress.line1')}>
+                <Input
+                  id="co-line1"
+                  autoComplete="address-line1"
+                  value={address.line1}
+                  onChange={setField('line1')}
+                  {...invalid('co-line1', err('deliveryAddress.line1'))}
+                />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field id="co-line2" label="Flat, floor" optional>
+                  <Input
+                    id="co-line2"
+                    autoComplete="address-line2"
+                    value={address.line2}
+                    onChange={setField('line2')}
+                  />
+                </Field>
+                <Field id="co-postcode" label="Postcode" optional>
+                  <Input
+                    id="co-postcode"
+                    autoComplete="postal-code"
+                    value={address.postalCode}
+                    onChange={setField('postalCode')}
+                  />
+                </Field>
+                <Field id="co-city" label="City" error={err('deliveryAddress.city')}>
+                  <Input
+                    id="co-city"
+                    autoComplete="address-level2"
+                    value={address.city}
+                    onChange={setField('city')}
+                    {...invalid('co-city', err('deliveryAddress.city'))}
+                  />
+                </Field>
+                <Field id="co-country" label="Country" error={err('deliveryAddress.country')}>
+                  <Input
+                    id="co-country"
+                    autoComplete="country-name"
+                    value={address.country}
+                    onChange={setField('country')}
+                    {...invalid('co-country', err('deliveryAddress.country'))}
+                  />
+                </Field>
+              </div>
+              <Field id="co-instructions" label="For the courier" optional>
+                <Input
+                  id="co-instructions"
+                  placeholder="Door code, landmarks"
+                  value={address.instructions}
+                  onChange={setField('instructions')}
+                />
+              </Field>
+            </div>
+          )}
+        </section>
+
+        <section className="grid gap-4">
+          <h3 className="font-heading text-lg font-semibold">Your details</h3>
+          <Field id="co-name" label="Name" icon={User} error={err('customer.name')}>
+            <Input
+              id="co-name"
+              autoComplete="name"
+              value={contact.name}
+              onChange={(e) => setContact((c) => ({ ...c, name: e.target.value }))}
+              {...invalid('co-name', err('customer.name'))}
+            />
+          </Field>
+          <Field id="co-email" label="Email" icon={Mail} error={err('customer.email')}>
+            <Input
+              id="co-email"
+              type="email"
+              autoComplete="email"
+              value={contact.email}
+              onChange={(e) => setContact((c) => ({ ...c, email: e.target.value }))}
+              {...invalid('co-email', err('customer.email'))}
+            />
+          </Field>
+          <Field id="co-phone" label="Phone" optional icon={Phone} error={err('customer.phone')}>
+            <Input
+              id="co-phone"
+              type="tel"
+              autoComplete="tel"
+              value={contact.phone}
+              onChange={(e) => setContact((c) => ({ ...c, phone: e.target.value }))}
+            />
+          </Field>
+          <Field id="co-notes" label="Notes for the kitchen" optional>
+            <Textarea
+              id="co-notes"
+              rows={2}
+              placeholder="Allergies, no onions…"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </Field>
+        </section>
+      </form>
+    </Sheet>
+  );
+}
+
+function Confirmation({
+  order,
+  branchName,
+  onAgain,
+}: {
+  order: PlacedOrder;
+  branchName: string;
+  onAgain: () => void;
+}) {
+  const accepted = order.status === 'accepted';
+  const signedIn = useSession().status === 'signed-in';
+  return (
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-5 px-5 py-16 text-center">
+      <CheckCircle2 className="size-14 text-success" aria-hidden />
+      <div className="grid gap-2">
+        <h1 className="font-heading text-3xl font-semibold">
+          {accepted ? 'Your order is in the kitchen' : 'Order sent'}
+        </h1>
+        <p className="text-muted-foreground">
+          {accepted
+            ? `${branchName} has your order and is getting it ready.`
+            : `${branchName} has your order and will confirm it shortly.`}
+        </p>
+      </div>
+      <dl className="grid w-full grid-cols-2 gap-3 rounded-2xl border p-4 text-left">
+        <div>
+          <dt className="text-xs text-muted-foreground">Order number</dt>
+          <dd className="font-heading text-2xl font-semibold tabular-nums">#{order.number}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-muted-foreground">Total</dt>
+          <dd className="font-heading text-2xl font-semibold tabular-nums">
+            {formatMoney(order.totalMinor, order.currency)}
+          </dd>
+        </div>
+      </dl>
+      {signedIn ? (
+        <Link href={`/account/orders/${order.id}`} className={buttonVariants({ size: 'lg' })}>
+          Follow your order
+        </Link>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Quote your order number if you call the restaurant.{' '}
+          <Link href="/sign-up" className="font-medium text-primary hover:underline">
+            Create an account
+          </Link>{' '}
+          to follow your next order live.
+        </p>
+      )}
+      <Button variant="outline" onClick={onAgain}>
+        Back to the menu
+      </Button>
+    </main>
+  );
+}

@@ -585,6 +585,9 @@ importers:
       '@dishpatch/contracts':
         specifier: workspace:*
         version: link:../backend/packages/contracts
+      '@dishpatch/ui':
+        specifier: workspace:*
+        version: link:../packages/ui
       '@reduxjs/toolkit':
         specifier: ^2.16.0
         version: 2.16.0(@types/react@19.3.4)(react-redux@9.3.2(@types/react@19.3.4)(react@19.3.1)(redux@5.0.1))(react@19.3.1)
@@ -640,6 +643,113 @@ importers:
       '@types/leaflet':
         specifier: ^1.9.23
         version: 1.9.23
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.5
+      '@types/react':
+        specifier: ^19
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19
+        version: 19.3.0(@types/react@19.3.4)
+      eslint:
+        specifier: ^10
+        version: 10.17.0(jiti@2.7.0)
+      eslint-config-next:
+        specifier: 16.5.3
+        version: 16.5.3(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3)
+      tailwindcss:
+        specifier: 4.3.3
+        version: 4.3.3
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/ui:
+    dependencies:
+      '@base-ui/react':
+        specifier: ^1.10.0
+        version: 1.10.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@dishpatch/contracts':
+        specifier: workspace:*
+        version: link:../../backend/packages/contracts
+      '@reduxjs/toolkit':
+        specifier: ^2.16.0
+        version: 2.16.0(@types/react@19.3.4)(react-redux@9.3.2(@types/react@19.3.4)(react@19.3.1)(redux@5.0.1))(react@19.3.1)
+      class-variance-authority:
+        specifier: ^0.7.1
+        version: 0.7.1
+      cn:
+        specifier: ^0.5.2
+        version: 0.5.2
+      lucide-react:
+        specifier: ^1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      next-themes:
+        specifier: ^0.4.6
+        version: 0.4.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      sonner:
+        specifier: ^2.0.8
+        version: 2.0.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/react':
+        specifier: ^19
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19
+        version: 19.3.0(@types/react@19.3.4)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  storefront:
+    dependencies:
+      '@dishpatch/contracts':
+        specifier: workspace:*
+        version: link:../backend/packages/contracts
+      '@dishpatch/ui':
+        specifier: workspace:*
+        version: link:../packages/ui
+      '@reduxjs/toolkit':
+        specifier: ^2.16.0
+        version: 2.16.0(@types/react@19.3.4)(react-redux@9.3.2(@types/react@19.3.4)(react@19.3.1)(redux@5.0.1))(react@19.3.1)
+      lucide-react:
+        specifier: ^1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      next:
+        specifier: 16.5.3
+        version: 16.5.3(@babel/core@7.29.21)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+      react-redux:
+        specifier: ^9.3.2
+        version: 9.3.2(@types/react@19.3.4)(react@19.3.1)(redux@5.0.1)
+      shadcn:
+        specifier: ^4.24.1
+        version: 4.24.1
+      tw-animate-css:
+        specifier: ^1.5.0
+        version: 1.5.0
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@tailwindcss/turbopack':
+        specifier: 4.3.3
+        version: 4.3.3
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.5

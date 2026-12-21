@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import { FullPageSpinner } from '@/components/full-page-status';
+import { FullPageSpinner } from '@dishpatch/ui/components/full-page-status';
 import { ApiKeysPage } from '@/components/merchant/api-keys';
 
 export const metadata: Metadata = { title: 'API keys' };

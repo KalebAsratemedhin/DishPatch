@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef } from 'react';
-import { FullPageSpinner } from '@/components/full-page-status';
-import { errorMessage } from '@/lib/api-error';
+import { FullPageSpinner } from '@dishpatch/ui/components/full-page-status';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
 import { userUpdated } from '@/store/auth-slice';
 import { useVerifyEmailMutation } from '@/store/api/identity-api';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';

@@ -4,7 +4,7 @@ import { Check } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { LottieSvg } from '@/components/landing/lottie-svg';
-import { cn } from '@/lib/utils';
+import { cn } from '@dishpatch/ui/lib/utils';
 
 const ENTER =
   'animate-in fade-in slide-in-from-bottom-4 fill-mode-both duration-700 ease-out motion-reduce:animate-none';

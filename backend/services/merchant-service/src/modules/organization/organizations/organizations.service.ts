@@ -76,7 +76,7 @@ export function createOrganizationsService({
     async update(tenant: Tenant, input: UpdateOrganizationInput): Promise<Organization> {
       const org = await db.organization.update({
         where: { id: tenant.organization.id },
-        data: { name: input.name, phone: input.phone },
+        data: { name: input.name, phone: input.phone, listed: input.listed },
       });
       return toOrganization(org);
     },

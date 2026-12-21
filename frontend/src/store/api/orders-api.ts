@@ -8,6 +8,7 @@ import type {
   OrderSettingsBody,
   OrderStatus,
   PlacedOrder,
+  PublicOrderBody,
 } from '@dishpatch/contracts';
 import { HEADERS } from '@dishpatch/contracts';
 import type { AppDispatch } from '../index';
@@ -65,6 +66,18 @@ export const ordersApi = baseApi.injectEndpoints({
         { type: 'Orders', id: 'BOARD' },
         { type: 'Orders', id: 'LIST' },
       ],
+    }),
+    /** A customer's own order, from the public ordering page (no sign-in). */
+    placePublicOrder: build.mutation<
+      PlacedOrder,
+      PublicOrderBody & { branchId: string; idempotencyKey: string }
+    >({
+      query: ({ branchId, idempotencyKey, ...body }) => ({
+        url: `/order/public/branches/${branchId}/orders`,
+        method: 'POST',
+        body,
+        headers: { 'idempotency-key': idempotencyKey },
+      }),
     }),
     transitionOrder: build.mutation<
       Order,
@@ -167,6 +180,7 @@ export const {
   useListOrdersQuery,
   useGetOrderQuery,
   usePlaceOrderMutation,
+  usePlacePublicOrderMutation,
   useTransitionOrderMutation,
   useSetPrepTimeMutation,
   useGetOrderSettingsQuery,

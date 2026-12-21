@@ -1,9 +1,9 @@
 'use client';
 
 import type { ComponentProps } from 'react';
-import { Input } from '@/components/ui/input';
-import { currencySymbol } from '@/lib/money';
-import { cn } from '@/lib/utils';
+import { Input } from '@dishpatch/ui/components/input';
+import { currencySymbol } from '@dishpatch/ui/lib/money';
+import { cn } from '@dishpatch/ui/lib/utils';
 
 /** An amount field with the currency's symbol inside its start. */
 export function PriceInput({

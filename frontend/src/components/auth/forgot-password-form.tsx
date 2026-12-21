@@ -5,10 +5,10 @@ import { forgotPasswordBody } from '@dishpatch/contracts';
 import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { SubmitButton } from '@/components/forms/form-section';
-import { Field, FormError, invalid } from '@/components/forms/field';
-import { Input } from '@/components/ui/input';
-import { errorMessage } from '@/lib/api-error';
-import { validate, type FieldErrors } from '@/lib/form';
+import { Field, FormError, invalid } from '@dishpatch/ui/components/field';
+import { Input } from '@dishpatch/ui/components/input';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
+import { validate, type FieldErrors } from '@dishpatch/ui/lib/form';
 import { useForgotPasswordMutation } from '@/store/api/identity-api';
 import { AuthCard, authLinkClass } from './auth-card';
 

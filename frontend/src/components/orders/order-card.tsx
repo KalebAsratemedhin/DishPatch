@@ -2,10 +2,10 @@
 
 import type { Order } from '@dishpatch/contracts';
 import { Bike, MessageSquareText, ShoppingBag, Timer } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { formatMoney } from '@/lib/money';
+import { Badge } from '@dishpatch/ui/components/badge';
+import { formatMoney } from '@dishpatch/ui/lib/money';
 import { ago, channelLabel, clockTime, itemsSummary } from '@/lib/orders';
-import { cn } from '@/lib/utils';
+import { cn } from '@dishpatch/ui/lib/utils';
 import type { BoardArgs } from '@/store/api/orders-api';
 import { OrderActions } from './order-actions';
 

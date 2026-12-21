@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SystemStatus } from '@/components/system-status';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardDescription, CardHeader, CardTitle } from '@dishpatch/ui/components/card';
 
 export const metadata: Metadata = { title: 'System status' };
 

@@ -67,6 +67,11 @@ model Order {
   customerName    String      @map("customer_name")
   customerPhone   String?     @map("customer_phone")
   customerEmail   String?     @map("customer_email")
+  /// The storefront customer account that placed it (null for guests and other channels).
+  customerId      String?     @map("customer_id") @db.Uuid
+  /// Names when placed, for the customer's order history.
+  restaurantName  String?     @map("restaurant_name")
+  branchName      String?     @map("branch_name")
   /// Delivery address with location and instructions (null for pickup).
   deliveryAddress Json?       @map("delivery_address")
   notes           String?
@@ -93,6 +98,7 @@ model Order {
   @@index([organizationId, createdAt(sort: Desc)])
   @@index([branchId, status])
   @@index([status, acceptBy])
+  @@index([customerId, createdAt(sort: Desc)])
   @@map("orders")
 }
 

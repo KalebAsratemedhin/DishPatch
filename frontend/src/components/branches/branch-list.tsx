@@ -5,9 +5,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { EmptyState } from '@/components/empty-state';
-import { FullPageMessage, FullPageSpinner } from '@/components/full-page-status';
+import { FullPageMessage, FullPageSpinner } from '@dishpatch/ui/components/full-page-status';
 import { PageHeader } from '@/components/page-header';
-import { buttonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@dishpatch/ui/components/button';
 import {
   Table,
   TableBody,
@@ -15,9 +15,9 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table';
+} from '@dishpatch/ui/components/table';
 import { useActiveOrganization } from '@/hooks/use-organization';
-import { errorMessage } from '@/lib/api-error';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
 import { useListBranchesQuery } from '@/store/api/organization-api';
 import { branchStatusNow, summarizeHours } from './hours';
 import { StatusPill } from './status-pill';

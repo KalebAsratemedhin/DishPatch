@@ -1,5 +1,5 @@
 import { Check, type LucideIcon } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { cn } from '../lib/utils';
 
 export interface Choice<V extends string> {
   value: V;

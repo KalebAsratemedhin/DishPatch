@@ -3,8 +3,8 @@
 import { Popover } from '@base-ui/react/popover';
 import { Clock } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { formatTime, from12h, to12h, type Period } from '@/lib/time';
-import { cn } from '@/lib/utils';
+import { formatTime, from12h, to12h, type Period } from '../lib/time';
+import { cn } from '../lib/utils';
 import { popupPanel, triggerBox } from './control';
 
 const pad = (n: number) => String(n).padStart(2, '0');

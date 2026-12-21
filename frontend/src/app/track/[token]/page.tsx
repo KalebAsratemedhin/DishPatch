@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { Placeholder } from '@/components/placeholder';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Skeleton } from '@dishpatch/ui/components/skeleton';
 
 export const metadata: Metadata = { title: 'Track your delivery' };
 

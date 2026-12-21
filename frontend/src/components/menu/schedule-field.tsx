@@ -3,8 +3,7 @@
 import type { ServiceHours } from '@dishpatch/contracts';
 import { CalendarClock } from 'lucide-react';
 import { ServiceHoursEditor, sortHours } from '@/components/branches/service-hours-editor';
-import { Switch } from '@/components/ui/switch';
-import { formatTime } from '@/lib/time';
+import { Switch } from '@dishpatch/ui/components/switch';
 
 const BREAKFAST: ServiceHours = [0, 1, 2, 3, 4, 5, 6].map((day) => ({
   day,
@@ -47,16 +46,4 @@ export function ScheduleField({
       )}
     </div>
   );
-}
-
-/** "7–11 AM" style summary of a schedule, for badges. */
-export function scheduleSummary(schedule: ServiceHours): string {
-  const ranges = new Set(schedule.map((r) => `${r.opens}-${r.closes}`));
-  if (ranges.size === 1) {
-    const [range] = schedule;
-    const days = new Set(schedule.map((r) => r.day)).size;
-    const time = `${formatTime(range!.opens, { short: true })}–${formatTime(range!.closes, { short: true })}`;
-    return days === 7 ? time : `${time} · ${days} day${days === 1 ? '' : 's'}`;
-  }
-  return 'Set times';
 }

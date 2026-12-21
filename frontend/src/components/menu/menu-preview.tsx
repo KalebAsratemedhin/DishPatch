@@ -1,30 +1,25 @@
 'use client';
 
-import type { ModifierGroup, PublicMenu, PublicMenuItem } from '@dishpatch/contracts';
-import { Clock, ImageIcon, Minus, Plus, RefreshCw } from 'lucide-react';
+import type { PublicMenu, PublicMenuItem } from '@dishpatch/contracts';
+import { Clock, ExternalLink, ImageIcon, Link2, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
-import { FullPageSpinner } from '@/components/full-page-status';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { errorMessage } from '@/lib/api-error';
-import { formatDelta, formatMoney } from '@/lib/money';
-import { cn } from '@/lib/utils';
+import { toast } from 'sonner';
+import { FullPageSpinner } from '@dishpatch/ui/components/full-page-status';
+import { Badge } from '@dishpatch/ui/components/badge';
+import { Button, buttonVariants } from '@dishpatch/ui/components/button';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
+import { formatMoney } from '@dishpatch/ui/lib/money';
+import { cn } from '@dishpatch/ui/lib/utils';
+import { useStorefrontUrl } from '@/hooks/use-storefront-url';
 import { useGetPublicMenuQuery } from '@/store/api/catalog-api';
-import { selectionRule } from './modifier-groups';
-import { scheduleSummary } from './schedule-field';
+import { DishDialog } from '@dishpatch/ui/menu/dish-dialog';
+import { scheduleSummary } from '@dishpatch/ui/menu/format';
 
 /** The branch's menu exactly as a customer channel receives it (the public, cached read). */
 export function MenuPreview({ branchId }: { branchId: string }) {
   const menu = useGetPublicMenuQuery(branchId, { refetchOnMountOrArgChange: true });
   const [open, setOpen] = useState<PublicMenuItem | null>(null);
+  const storefrontUrl = useStorefrontUrl();
 
   if (menu.isLoading) return <FullPageSpinner label="Loading the menu" />;
   if (!menu.data) {
@@ -36,16 +31,41 @@ export function MenuPreview({ branchId }: { branchId: string }) {
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-xl text-sm text-muted-foreground">
-          What customers see right now. Sold-out dishes stay listed but can’t be ordered.
+          What customers see on this branch’s ordering page. Sold-out dishes stay listed but can’t
+          be ordered.
         </p>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => menu.refetch()}
-          disabled={menu.isFetching}
-        >
-          <RefreshCw className={cn(menu.isFetching && 'animate-spin')} /> Refresh
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => menu.refetch()}
+            disabled={menu.isFetching}
+          >
+            <RefreshCw className={cn(menu.isFetching && 'animate-spin')} /> Refresh
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!storefrontUrl}
+            onClick={() =>
+              navigator.clipboard
+                .writeText(`${storefrontUrl}/${branchId}`)
+                .then(() => toast.success('Ordering link copied'))
+                .catch(() => toast.error('Couldn’t copy the link'))
+            }
+          >
+            <Link2 /> Copy ordering link
+          </Button>
+          <a
+            href={storefrontUrl ? `${storefrontUrl}/${branchId}` : undefined}
+            target="_blank"
+            rel="noreferrer"
+            aria-disabled={!storefrontUrl}
+            className={buttonVariants({ size: 'sm' })}
+          >
+            <ExternalLink /> Open ordering page
+          </a>
+        </div>
       </div>
 
       <div className="mx-auto w-full max-w-4xl overflow-hidden rounded-[1.75rem] border bg-background shadow-[0_24px_60px_-30px_rgb(43_27_20/0.35)]">
@@ -145,7 +165,7 @@ export function MenuPreview({ branchId }: { branchId: string }) {
         )}
       </div>
 
-      {open && <ItemPreview item={open} currency={m.currency} onClose={() => setOpen(null)} />}
+      {open && <DishDialog item={open} currency={m.currency} onClose={() => setOpen(null)} />}
     </div>
   );
 }
@@ -157,129 +177,4 @@ function StatusChip({ menu }: { menu: PublicMenu }) {
       ? ['Open now', 'bg-success/20 text-[#8fe0b0]']
       : ['Closed now', 'bg-cream/10 text-cream/80'];
   return <span className={cn('rounded-md px-2 py-0.5 text-xs font-medium', tone)}>{label}</span>;
-}
-
-/** The item sheet a customer would see: choices, quantity and the running total. */
-function ItemPreview({
-  item,
-  currency,
-  onClose,
-}: {
-  item: PublicMenuItem;
-  currency: string;
-  onClose: () => void;
-}) {
-  const [chosen, setChosen] = useState<Set<string>>(() => new Set());
-  const [quantity, setQuantity] = useState(1);
-
-  function pick(group: ModifierGroup, optionId: string) {
-    setChosen((current) => {
-      const next = new Set(current);
-      const inGroup = group.options.filter((o) => next.has(o.id));
-      if (next.has(optionId)) next.delete(optionId);
-      else if (group.maxSelect === 1) {
-        inGroup.forEach((o) => next.delete(o.id));
-        next.add(optionId);
-      } else if (inGroup.length < group.maxSelect) next.add(optionId);
-      return next;
-    });
-  }
-
-  const extras = item.modifierGroups
-    .flatMap((g) => g.options)
-    .filter((o) => chosen.has(o.id))
-    .reduce((sum, o) => sum + o.priceDeltaMinor, 0);
-  const missing = item.modifierGroups.find(
-    (g) => g.options.filter((o) => chosen.has(o.id)).length < g.minSelect,
-  );
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
-        {item.image && (
-          // eslint-disable-next-line @next/next/no-img-element -- Cloudinary resizes it
-          <img
-            src={item.image.url}
-            alt=""
-            className="-mx-6 -mt-6 aspect-[4/3] w-[calc(100%+3rem)] max-w-none object-cover"
-          />
-        )}
-        <DialogHeader>
-          <DialogTitle>{item.name}</DialogTitle>
-          {item.description && <DialogDescription>{item.description}</DialogDescription>}
-        </DialogHeader>
-        <div className="grid gap-5">
-          {item.modifierGroups.map((group) => (
-            <fieldset key={group.id} className="grid gap-2">
-              <legend className="mb-2 flex w-full items-center justify-between gap-2">
-                <span className="font-medium">{group.name}</span>
-                <Badge size="sm" variant={group.minSelect > 0 ? 'primary' : 'neutral'}>
-                  {selectionRule(group)}
-                </Badge>
-              </legend>
-              {group.options.map((option) => (
-                <label
-                  key={option.id}
-                  className={cn(
-                    'flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm has-checked:border-primary has-checked:bg-primary/5',
-                    !option.available && 'cursor-not-allowed opacity-50',
-                  )}
-                >
-                  <input
-                    type={group.maxSelect === 1 ? 'radio' : 'checkbox'}
-                    name={group.id}
-                    checked={chosen.has(option.id)}
-                    disabled={!option.available}
-                    onChange={() => pick(group, option.id)}
-                    className="accent-primary"
-                  />
-                  <span className="flex-1">
-                    {option.name}
-                    {!option.available && ' · sold out'}
-                  </span>
-                  <span className="text-muted-foreground tabular-nums">
-                    {formatDelta(option.priceDeltaMinor, currency)}
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-          ))}
-          {!item.availableNow && (
-            <p className="rounded-xl bg-muted/60 px-3.5 py-2.5 text-sm text-muted-foreground">
-              {item.unavailableReason === 'sold_out'
-                ? 'Sold out right now.'
-                : `Served ${item.schedule ? scheduleSummary(item.schedule) : 'at other times'}.`}
-            </p>
-          )}
-        </div>
-        <DialogFooter className="items-center sm:justify-between">
-          <div className="flex items-center gap-1 rounded-xl border p-1">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="One less"
-              disabled={quantity === 1}
-              onClick={() => setQuantity((q) => q - 1)}
-            >
-              <Minus />
-            </Button>
-            <span className="w-6 text-center tabular-nums">{quantity}</span>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="One more"
-              onClick={() => setQuantity((q) => q + 1)}
-            >
-              <Plus />
-            </Button>
-          </div>
-          <Button disabled title="Preview only: ordering arrives with the order board">
-            {missing && item.availableNow
-              ? `Choose ${missing.name.toLowerCase()}`
-              : `Add · ${formatMoney((item.priceMinor + extras) * quantity, currency)}`}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
 }

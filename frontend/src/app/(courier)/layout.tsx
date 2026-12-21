@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { AccountMenu } from '@/components/account-menu';
-import { FullPageSpinner } from '@/components/full-page-status';
+import { FullPageSpinner } from '@dishpatch/ui/components/full-page-status';
 import { Logo } from '@/components/landing/logo';
 import { CourierGate } from '@/components/ops-shell';
 

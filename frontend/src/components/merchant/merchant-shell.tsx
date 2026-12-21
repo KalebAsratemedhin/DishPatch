@@ -17,10 +17,10 @@ import { useEffect, type ReactNode } from 'react';
 import { AccountMenu } from '@/components/account-menu';
 import { AppShell, type NavItem } from '@/components/app-shell';
 import { RequireSession } from '@/components/auth/guards';
-import { FullPageMessage, FullPageSpinner } from '@/components/full-page-status';
-import { Button } from '@/components/ui/button';
+import { FullPageMessage, FullPageSpinner } from '@dishpatch/ui/components/full-page-status';
+import { Button } from '@dishpatch/ui/components/button';
 import { useActiveOrganization } from '@/hooks/use-organization';
-import { errorMessage } from '@/lib/api-error';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
 import { OrganizationSwitcher } from './organization-switcher';
 import { VerifyEmailNotice } from './verify-email-notice';
 

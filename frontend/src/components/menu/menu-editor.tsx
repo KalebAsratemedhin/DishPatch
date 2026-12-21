@@ -19,21 +19,21 @@ import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { EmptyState } from '@/components/empty-state';
 import { SaveBar, SubmitButton } from '@/components/forms/form-section';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@dishpatch/ui/components/badge';
+import { Button } from '@dishpatch/ui/components/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
+} from '@dishpatch/ui/components/dropdown-menu';
+import { Input } from '@dishpatch/ui/components/input';
+import { Switch } from '@dishpatch/ui/components/switch';
 import { useActiveOrganization } from '@/hooks/use-organization';
-import { errorMessage } from '@/lib/api-error';
-import { formatMoney, parseMoney, toAmount } from '@/lib/money';
-import { cn } from '@/lib/utils';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
+import { formatMoney, parseMoney, toAmount } from '@dishpatch/ui/lib/money';
+import { cn } from '@dishpatch/ui/lib/utils';
 import {
   useDeleteCategoryMutation,
   useDeleteItemMutation,
@@ -45,7 +45,7 @@ import {
 import { CategoryDialog } from './category-dialog';
 import { ItemDialog } from './item-dialog';
 import { PriceInput } from './price-input';
-import { scheduleSummary } from './schedule-field';
+import { scheduleSummary } from '@dishpatch/ui/menu/format';
 import { SortableList } from './sortable';
 
 type Editing =

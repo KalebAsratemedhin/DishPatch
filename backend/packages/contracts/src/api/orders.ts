@@ -247,9 +247,44 @@ export interface PlacedOrder {
 export interface BranchLookup {
   id: string;
   organizationId: string;
+  /** The restaurant's name. */
+  organizationName: string;
   name: string;
   timezone: string;
   active: boolean;
   location: GeoPoint;
   deliveryRadiusKm: number;
+}
+
+/** A signed-in customer's own orders (storefront "Your orders"). */
+export const customerOrdersQuery = z.object({
+  cursor: z.string().max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type CustomerOrdersQuery = z.input<typeof customerOrdersQuery>;
+
+/** An order as its customer sees it: what, where from, and how it is going. */
+export interface CustomerOrder {
+  id: string;
+  number: number;
+  restaurantName: string | null;
+  branchId: string;
+  branchName: string | null;
+  status: OrderStatus;
+  fulfillment: Fulfillment;
+  deliveryAddress: DeliveryAddress | null;
+  notes: string | null;
+  items: OrderLine[];
+  currency: string;
+  totalMinor: number;
+  /** Expected ready time once accepted; the actual time once ready. */
+  readyAt: string | null;
+  createdAt: string;
+  /** Status changes in order; `reason` only for rejections, cancellations and failures. */
+  timeline: { status: OrderStatus; at: string; reason: string | null }[];
+}
+
+export interface CustomerOrderPage {
+  orders: CustomerOrder[];
+  nextCursor: string | null;
 }

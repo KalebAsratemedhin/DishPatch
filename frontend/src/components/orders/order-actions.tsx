@@ -4,7 +4,7 @@ import type { Order, OrderStatus } from '@dishpatch/contracts';
 import { Check, ChefHat, PackageCheck, Truck, X } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
+import { Button } from '@dishpatch/ui/components/button';
 import {
   Dialog,
   DialogContent,
@@ -12,9 +12,9 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
-import { Textarea } from '@/components/ui/textarea';
-import { errorMessage } from '@/lib/api-error';
+} from '@dishpatch/ui/components/dialog';
+import { Textarea } from '@dishpatch/ui/components/textarea';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
 import { useTransitionOrderMutation, type BoardArgs } from '@/store/api/orders-api';
 
 interface Step {

@@ -3,10 +3,10 @@
 import { serviceHoursSchema, type ServiceHours } from '@dishpatch/contracts';
 import { Clock } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { FormError } from '@/components/forms/field';
+import { FormError } from '@dishpatch/ui/components/field';
 import { SaveBar, SubmitButton, useSavedFlash } from '@/components/forms/form-section';
-import { errorMessage } from '@/lib/api-error';
-import { cn } from '@/lib/utils';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
+import { cn } from '@dishpatch/ui/lib/utils';
 import { formatDuration, toMinutes, weeklyMinutes } from './hours';
 import { DAY_NAMES, ServiceHoursEditor, sortHours, WEEK } from './service-hours-editor';
 

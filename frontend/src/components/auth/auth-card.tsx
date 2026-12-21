@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { buttonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@dishpatch/ui/components/button';
 
 /** A sign-in page's heading, form and footer line, in the brand style. */
 export function AuthCard({

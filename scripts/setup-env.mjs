@@ -7,6 +7,7 @@ import { join } from 'node:path';
 const root = new URL('..', import.meta.url).pathname;
 const apps = [
   'frontend',
+  'storefront',
   ...readdirSync(join(root, 'backend/services')).map((dir) => join('backend/services', dir)),
 ];
 

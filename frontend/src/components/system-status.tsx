@@ -1,8 +1,14 @@
 'use client';
 
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Badge } from '@dishpatch/ui/components/badge';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@dishpatch/ui/components/card';
+import { Skeleton } from '@dishpatch/ui/components/skeleton';
 import { useGetGatewayInfoQuery } from '@/store/api/system-api';
 
 /** Shows whether the browser can reach the API gateway (exercises RTK Query end to end). */

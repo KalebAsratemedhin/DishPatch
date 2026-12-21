@@ -1,6 +1,6 @@
 import type { Express } from 'express';
 import type { OrdersDeps } from './deps.js';
-import { ordersRoutes, publicOrdersRoutes } from './orders.routes.js';
+import { customerOrdersRoutes, ordersRoutes, publicOrdersRoutes } from './orders.routes.js';
 import { createOrdersService } from './orders.service.js';
 
 export type { OrdersDeps } from './deps.js';
@@ -14,5 +14,6 @@ export function mountOrdersModule(
 ) {
   app.use(ordersRoutes(orders, deps.live));
   app.use('/public', publicOrdersRoutes(orders));
+  app.use(customerOrdersRoutes(orders));
   return orders;
 }

@@ -118,3 +118,40 @@ model ApiKey {
   @@index([organizationId])
   @@map("api_keys")
 }
+
+/// People who order food (storefront). Separate from staff users: a customer session can never
+/// open the dashboard, and the same email may have both kinds of account.
+model Customer {
+  id           String   @id @default(uuid()) @db.Uuid
+  /// Stored lowercased.
+  email        String   @unique
+  name         String
+  phone        String?
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  refreshTokens CustomerRefreshToken[]
+
+  @@map("customers")
+}
+
+model CustomerRefreshToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  customerId String    @map("customer_id") @db.Uuid
+  sessionId  String    @map("session_id") @db.Uuid
+  /// SHA-256 of the token; the token itself is never stored.
+  tokenHash  String    @unique @map("token_hash")
+  userAgent  String?   @map("user_agent")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz
+  /// Set when the token was revoked because it was rotated (not signed out).
+  rotatedAt  DateTime? @map("rotated_at") @db.Timestamptz
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@index([customerId])
+  @@map("customer_refresh_tokens")
+}

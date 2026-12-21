@@ -1,4 +1,10 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@dishpatch/ui/components/card';
 
 /** Stand-in for screens built in later phases. */
 export function Placeholder({ title, phase }: { title: string; phase: string }) {

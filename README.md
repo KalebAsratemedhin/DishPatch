@@ -162,6 +162,9 @@ sequenceDiagram
 ```
 dishpatch/
 ├── frontend/                 # Next.js web app (merchant, ops, courier pages, customer tracking)
+├── storefront/               # Next.js customer site: home, discover, ordering pages, customer accounts
+├── packages/
+│   └── ui/                   # shared web UI for frontend + storefront: primitives, form fields, theme
 ├── backend/
 │   ├── services/             # api-gateway + one folder per microservice (each with its own Prisma schema)
 │   ├── packages/             # shared libraries (not deployed on their own)
@@ -231,7 +234,7 @@ pnpm install        # install all workspaces
 pnpm infra:up       # start Postgres, Redis and RabbitMQ (creates one database per service)
 pnpm setup:env      # copy each app's .env.example to .env
 pnpm db:migrate     # apply migrations for every service
-pnpm dev            # start the gateway, all services and the frontend in watch mode
+pnpm dev            # start the gateway, all services, the frontend (:3000) and the storefront (:3001)
 ```
 
 | App                                                | Local URL                     |
@@ -295,10 +298,12 @@ Every backend service needs `INTERNAL_API_TOKEN` (the same value everywhere, inc
 | -------------------- | ---------------------------------- | ---------------------------------------------------------------------------- |
 | `INTERNAL_API_TOKEN` | gateway and every service          | Also signs the caller header the gateway sends to services                   |
 | `JWT_SECRET`         | gateway, identity-service          | Signs access tokens; at least 32 characters                                  |
-| `API_PROXY_SECRET`   | gateway, frontend                  | Lets the gateway rate-limit by visitor IP behind the frontend's `/api` proxy |
+| `API_PROXY_SECRET`   | gateway, frontend, storefront      | Lets the gateway rate-limit by visitor IP behind the apps' `/api` proxies    |
 | `APP_URL`            | identity-service, merchant-service | The frontend's URL, for links in emails                                      |
 | `BREVO_API_KEY`      | identity-service, merchant-service | Sends email; when empty, emails are logged instead                           |
-| `API_URL`            | frontend                           | The gateway's URL, read at runtime (so one image works in every environment) |
+| `API_URL`            | frontend, storefront               | The gateway's URL, read at runtime (so one image works in every environment) |
+| `STOREFRONT_URL`     | frontend                           | The storefront's URL, for the menu's "ordering link" (read at runtime)       |
+| `DASHBOARD_URL`      | storefront                         | The dashboard's URL, for the "Run a restaurant?" link (read at runtime)      |
 
 In production also set `COOKIE_SECURE=true` (the default when `NODE_ENV=production`) and `GEOCODER_USER_AGENT` on merchant-service to identify your deployment to OpenStreetMap's Nominatim, as its usage policy asks. The frontend never calls Nominatim directly: address search and reverse lookups go through merchant-service (`/api/merchant/geocoding/search?q=` and `/reverse?lat=&lng=`), which keeps to 1 request per second across all users, caches answers in Redis and limits each user to 30 lookups a minute. Search runs on Enter, not as you type, as Nominatim's policy requires. Map tiles come straight from `tile.openstreetmap.org` with the attribution shown.
 
@@ -352,7 +357,7 @@ Workflows live in `.github/workflows/`:
 | `ci.yml`     | Pull requests (and called by deploy) | Installs with pnpm, generates Prisma clients, runs lint, typecheck, tests and build through Turborepo, with Postgres, Redis and RabbitMQ as job services. Skips itself until the pnpm workspace exists.                                                                |
 | `deploy.yml` | Push to `main`, or manual run        | Runs CI, then finds which services changed (`.github/scripts/changed-services.sh`), builds a Docker image for each, pushes it to GHCR as `ghcr.io/<owner>/dishpatch-<service>:<sha>` and `:latest`, and triggers that service's Render deploy hook with the new image. |
 
-Change detection: a change inside `backend/services/<name>/` or `frontend/` rebuilds only that service. A change to `backend/packages/`, the lockfile or root workspace config rebuilds everything. A manual run can deploy `all` or a comma-separated list of services.
+Change detection: a change inside `backend/services/<name>/`, `frontend/` or `storefront/` rebuilds only that app, and a change to `packages/ui/` rebuilds the two web apps. A change to `backend/packages/`, the lockfile or root workspace config rebuilds everything. A manual run can deploy `all` or a comma-separated list of services.
 
 Every service is a Docker image built from the repo root (so it can include shared packages), with a `Dockerfile` in its own folder. A new service with a Dockerfile is picked up automatically.
 

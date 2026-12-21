@@ -3,6 +3,7 @@ import type { Db } from './infra/db.js';
 import type { EventPublisher } from './infra/events.js';
 import { mountApiKeysModule, type ApiKeyCache } from './modules/api-keys/index.js';
 import { mountAuthModule, type AuthSettings, type SessionDenylist } from './modules/auth/index.js';
+import { mountCustomersModule } from './modules/customers/index.js';
 import { devRoutes } from './modules/dev/dev.routes.js';
 import { SERVICE } from './service.js';
 
@@ -29,6 +30,7 @@ export function buildApp(deps: AppDeps) {
     routes: (app) => {
       if (deps.devRoutes) app.use('/dev', devRoutes(deps.events));
       mountAuthModule(app, deps);
+      mountCustomersModule(app, deps);
       mountApiKeysModule(app, deps.db, deps.apiKeyCache);
     },
   });

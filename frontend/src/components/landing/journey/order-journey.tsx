@@ -11,7 +11,7 @@ import {
   useTransform,
 } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
-import { cn } from '@/lib/utils';
+import { cn } from '@dishpatch/ui/lib/utils';
 import { DispatchScene } from './dispatch-scene';
 import { RoadScene } from './road-scene';
 import { TicketScene } from './ticket-scene';

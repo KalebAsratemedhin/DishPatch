@@ -2,7 +2,7 @@
 
 import type { Branch } from '@dishpatch/contracts';
 import { Store } from 'lucide-react';
-import { Select } from '@/components/ui/select';
+import { Select } from '@dishpatch/ui/components/select';
 
 /** Chooses the branch a view applies to; fixed for managers and staff (their own branch). */
 export function BranchPicker({

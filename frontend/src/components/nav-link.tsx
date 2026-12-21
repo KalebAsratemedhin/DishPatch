@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { cn } from '@/lib/utils';
+import { cn } from '@dishpatch/ui/lib/utils';
 
 /** Exact match for an area's home (e.g. /dashboard), prefix match for the rest. */
 const AREA_HOMES = new Set(['/dashboard', '/ops', '/courier']);

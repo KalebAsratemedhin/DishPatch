@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { useSearchParam } from '@/hooks/use-search-param';
 import { useSession } from '@/hooks/use-session';
-import { safeNext } from '@/lib/form';
+import { safeNext } from '@dishpatch/ui/lib/form';
 import { homePathFor } from '@/lib/roles';
 
 /** Where to go after signing in: ?next= if it is on this site, else the user's home. */

@@ -4,6 +4,7 @@ import { createBranchMenuService } from './branch-menu.service.js';
 import { catalogRoutes } from './catalog.routes.js';
 import { createCatalogService } from './catalog.service.js';
 import type { CatalogDeps } from './deps.js';
+import { createDiscoveryService } from './discovery.service.js';
 import { internalMenuRoutes, publicMenuRoutes } from './menu.routes.js';
 import { createMenuService } from './menu.service.js';
 
@@ -15,6 +16,7 @@ export function createCatalogServices(deps: CatalogDeps) {
     catalog: createCatalogService(deps),
     branchMenu: createBranchMenuService(deps),
     menus: createMenuService(deps),
+    discovery: createDiscoveryService(deps),
   };
 }
 
@@ -24,6 +26,6 @@ export type CatalogServices = ReturnType<typeof createCatalogServices>;
 export function mountCatalogModule(app: Express, services: CatalogServices) {
   app.use(catalogRoutes(services.catalog));
   app.use(branchMenuRoutes(services.branchMenu));
-  app.use('/public', publicMenuRoutes(services.menus));
+  app.use('/public', publicMenuRoutes(services.menus, services.discovery));
   app.use('/internal', internalMenuRoutes(services.menus));
 }

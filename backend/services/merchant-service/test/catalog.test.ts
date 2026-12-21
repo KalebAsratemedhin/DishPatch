@@ -488,6 +488,7 @@ describe.skipIf(!databaseUrl)('internal lookups for order-service (database)', (
     expect(lookup.body).toEqual({
       id: branch.body.id,
       organizationId: org.body.id,
+      organizationName: 'Noodle Bar',
       name: 'Hackney',
       timezone: 'Europe/London',
       active: true,
@@ -508,5 +509,144 @@ describe.skipIf(!databaseUrl)('internal lookups for order-service (database)', (
       .send({ line1: 'Nowhere 9', city: 'London', country: 'United Kingdom' })
       .expect(200);
     expect(missing.body.location).toBeNull();
+  });
+});
+
+describe.skipIf(!databaseUrl)('restaurant discovery (database)', () => {
+  const ctx = setup(databaseUrl ?? undefined);
+  const api = () => request(ctx.app);
+  const search = (query: Record<string, string | number>) =>
+    api()
+      .get('/public/restaurants')
+      .set(HEADERS.internalToken, token)
+      .query(query)
+      .expect(200)
+      .then((res) => res.body.restaurants as Record<string, unknown>[]);
+
+  beforeEach(async () => {
+    await resetDatabase(ctx.db);
+    ctx.menuCache.clear();
+    ctx.clock.now = MONDAY_NOON;
+  });
+  afterAll(() => ctx.db.$disconnect());
+
+  async function restaurant(
+    name: string,
+    branches: {
+      name: string;
+      city: string;
+      location?: { lat: number; lng: number };
+      hours?: typeof everyDay;
+    }[],
+    dishes: string[],
+    { listed = true } = {},
+  ) {
+    const owner = user(`${name} owner`);
+    const org = await api().post('/organizations').set(as(owner)).send({ name });
+    const asOwner = as(owner, { id: org.body.id as string, role: 'org_owner' });
+    expect(org.body.listed).toBe(false);
+    for (const branch of branches) {
+      await api()
+        .post('/branches')
+        .set(asOwner)
+        .send({
+          name: branch.name,
+          address: { line1: `${branch.name} Road 1`, city: branch.city, country: 'United Kingdom' },
+          location: branch.location,
+          deliveryRadiusKm: 3,
+          timezone: 'Europe/London',
+          serviceHours: branch.hours ?? everyDay,
+        })
+        .expect(201);
+    }
+    if (dishes.length) {
+      const category = await api()
+        .post('/catalog/categories')
+        .set(asOwner)
+        .send({ name: 'Mains' })
+        .expect(201);
+      for (const dish of dishes) {
+        await api()
+          .post('/catalog/items')
+          .set(asOwner)
+          .send({ categoryId: category.body.id, name: dish, priceMinor: 900, prepTimeMinutes: 10 })
+          .expect(201);
+      }
+    }
+    if (listed) {
+      const updated = await api()
+        .patch('/organizations/current')
+        .set(asOwner)
+        .send({ listed: true })
+        .expect(200);
+      expect(updated.body.listed).toBe(true);
+    }
+  }
+
+  it('lists opted-in restaurants with a menu, by name, place or dish, and near a point', async () => {
+    await restaurant(
+      'Luigi’s Pizzeria',
+      [
+        { name: 'Soho', city: 'London', location: { lat: 51.5136, lng: -0.1365 } },
+        {
+          name: 'Brixton',
+          city: 'London',
+          location: { lat: 51.4613, lng: -0.1156 },
+          hours: [{ day: 2, opens: '17:00', closes: '22:00' }],
+        },
+      ],
+      ['Margherita', 'Diavola', 'Calzone', 'Tiramisu'],
+    );
+    await restaurant(
+      'Green Bowl',
+      [{ name: 'Leeds Central', city: 'Leeds', location: { lat: 53.7997, lng: -1.5492 } }],
+      ['Falafel bowl'],
+    );
+    await restaurant('Not Ready Yet', [{ name: 'Camden', city: 'London' }], []);
+    await restaurant('Private Kitchen', [{ name: 'Hackney', city: 'London' }], ['Ramen'], {
+      listed: false,
+    });
+
+    const all = await search({});
+    expect(all.map((r) => `${r.restaurantName} ${r.branchName}`)).toEqual([
+      'Green Bowl Leeds Central',
+      'Luigi’s Pizzeria Soho',
+      // Closed now: after the open ones.
+      'Luigi’s Pizzeria Brixton',
+    ]);
+    expect(all[1]).toMatchObject({
+      acceptingOrders: true,
+      openNow: true,
+      distanceKm: null,
+      deliversThere: null,
+      dishes: ['Margherita', 'Diavola', 'Calzone'],
+      address: { line1: 'Soho Road 1', city: 'London', postalCode: null },
+    });
+    expect(await search({ openNow: 'true' })).toHaveLength(2);
+
+    const byDish = await search({ q: 'diavola' });
+    expect(byDish.map((r) => r.branchName).sort()).toEqual(['Brixton', 'Soho']);
+    expect(byDish[0]!.dishes).toEqual(['Diavola']);
+    expect(await search({ q: 'leeds' })).toHaveLength(1);
+    expect(await search({ q: 'luigi' })).toHaveLength(2);
+    // Unlisted restaurants stay out, even when a dish matches.
+    expect(await search({ q: 'ramen' })).toHaveLength(0);
+
+    // Near Oxford Circus: Soho is about 0.6 km away and delivers; Brixton about 6 km and doesn't.
+    const near = await search({ lat: 51.5154, lng: -0.1419 });
+    expect(near.map((r) => r.branchName)).toEqual(['Soho', 'Brixton', 'Leeds Central']);
+    expect(near[0]).toMatchObject({ deliversThere: true });
+    expect(near[0]!.distanceKm).toBeLessThan(1);
+    expect(near[1]).toMatchObject({ deliversThere: false });
+  });
+
+  it('checks the query', async () => {
+    for (const query of [{ lat: 51.5 }, { limit: 500 }]) {
+      await api()
+        .get('/public/restaurants')
+        .set(HEADERS.internalToken, token)
+        .query(query)
+        .expect(400);
+    }
   });
 });

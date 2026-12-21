@@ -20,15 +20,15 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
-import { Field, FieldError, FormError, invalid } from '@/components/forms/field';
+import { Field, FieldError, FormError, invalid } from '@dishpatch/ui/components/field';
 import { FormCard, SaveBar, SubmitButton } from '@/components/forms/form-section';
 import { AddressSearch } from '@/components/maps/address-search';
 import { LocationMap } from '@/components/maps/location-map';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { SearchSelect } from '@/components/ui/search-select';
-import { errorMessage } from '@/lib/api-error';
-import { validate, type FieldErrors } from '@/lib/form';
+import { Button } from '@dishpatch/ui/components/button';
+import { Input } from '@dishpatch/ui/components/input';
+import { SearchSelect } from '@dishpatch/ui/components/search-select';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
+import { validate, type FieldErrors } from '@dishpatch/ui/lib/form';
 import { useLazyReverseGeocodeQuery } from '@/store/api/geocoding-api';
 
 interface Values {

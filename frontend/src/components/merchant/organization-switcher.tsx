@@ -11,8 +11,8 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Button } from '@/components/ui/button';
+} from '@dishpatch/ui/components/dropdown-menu';
+import { Button } from '@dishpatch/ui/components/button';
 import { useActiveOrganization } from '@/hooks/use-organization';
 import { ORG_ROLE_LABELS } from '@/lib/roles';
 

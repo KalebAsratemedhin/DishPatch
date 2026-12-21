@@ -1,5 +1,5 @@
 import type { ServiceHours } from '@dishpatch/contracts';
-import { formatTime } from '@/lib/time';
+import { formatTime } from '@dishpatch/ui/lib/time';
 
 /** e.g. "6 days a week" or "Closed". */
 export function summarizeHours(hours: ServiceHours): string {

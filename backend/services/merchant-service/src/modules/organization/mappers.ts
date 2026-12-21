@@ -20,6 +20,7 @@ export const toOrganization = (org: Organization): OrganizationDto => ({
   id: org.id,
   name: org.name,
   phone: org.phone,
+  listed: org.listed,
   createdAt: org.createdAt.toISOString(),
 });
 

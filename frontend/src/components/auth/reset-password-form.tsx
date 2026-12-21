@@ -6,10 +6,10 @@ import { useSearchParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { z } from 'zod';
 import { SubmitButton } from '@/components/forms/form-section';
-import { Field, FormError, invalid } from '@/components/forms/field';
+import { Field, FormError, invalid } from '@dishpatch/ui/components/field';
 import { PasswordInput } from '@/components/forms/password-input';
-import { errorMessage } from '@/lib/api-error';
-import { validate, type FieldErrors } from '@/lib/form';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
+import { validate, type FieldErrors } from '@dishpatch/ui/lib/form';
 import { useResetPasswordMutation } from '@/store/api/identity-api';
 import { AuthCard, authButtonClass } from './auth-card';
 

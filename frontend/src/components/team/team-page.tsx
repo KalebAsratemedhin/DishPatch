@@ -5,11 +5,11 @@ import { Mail } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { RoleGate } from '@/components/auth/guards';
-import { FullPageSpinner } from '@/components/full-page-status';
+import { FullPageSpinner } from '@dishpatch/ui/components/full-page-status';
 import { PageHeader } from '@/components/page-header';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Select, type SelectGroup } from '@/components/ui/select';
+import { Badge } from '@dishpatch/ui/components/badge';
+import { Button } from '@dishpatch/ui/components/button';
+import { Select, type SelectGroup } from '@dishpatch/ui/components/select';
 import {
   Table,
   TableBody,
@@ -17,10 +17,10 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table';
+} from '@dishpatch/ui/components/table';
 import { useActiveOrganization } from '@/hooks/use-organization';
 import { useSession } from '@/hooks/use-session';
-import { errorMessage } from '@/lib/api-error';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
 import { ORG_ROLE_LABELS } from '@/lib/roles';
 import {
   useListBranchesQuery,

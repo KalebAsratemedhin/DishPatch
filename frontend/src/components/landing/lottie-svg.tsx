@@ -3,7 +3,7 @@
 import type { AnimationItem } from 'lottie-web';
 import { useInView, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
-import { cn } from '@/lib/utils';
+import { cn } from '@dishpatch/ui/lib/utils';
 
 /** Loads a Lottie animation from /public and renders it as inline SVG (SVG-only player, loaded lazily). */
 export function useLottie(

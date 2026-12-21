@@ -15,6 +15,11 @@ export const HEADERS = {
 
 /** Name and path of the httpOnly refresh-token cookie. */
 export const REFRESH_COOKIE = { name: 'dp_refresh', path: '/api/identity/auth' } as const;
+/** Customers' refresh cookie (storefront), scoped to the customer auth routes. */
+export const CUSTOMER_REFRESH_COOKIE = {
+  name: 'dp_customer_refresh',
+  path: '/api/identity/customer/auth',
+} as const;
 
 /** Error body every service returns. */
 export interface ApiErrorBody {

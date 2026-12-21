@@ -9,9 +9,9 @@ import {
   type ComponentProps,
   type ReactNode,
 } from 'react';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { cn } from '@/lib/utils';
+import { Button } from '@dishpatch/ui/components/button';
+import { Card } from '@dishpatch/ui/components/card';
+import { cn } from '@dishpatch/ui/lib/utils';
 
 /**
  * A card that groups related fields, with an optional title and a footer for its actions.

@@ -5,6 +5,7 @@ import { afterAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import {
   anonymous,
   asApiKey,
+  asCustomer,
   asMember,
   CAMDEN,
   ELSEWHERE,
@@ -467,5 +468,56 @@ describe.skipIf(!databaseUrl)('orders (database)', () => {
       .get('/orders?from=2026-12-21T12:01:00Z&to=2026-12-21T12:03:00Z')
       .set(owner);
     expect(window.body.orders.map((o: Order) => o.number)).toEqual([3, 2]);
+  });
+
+  it('links storefront orders to signed-in customers and shows them their own', async () => {
+    const cara = asCustomer('00000000-0000-4000-8000-0000000000c1', 'Cara');
+    const dan = asCustomer('00000000-0000-4000-8000-0000000000d1', 'Dan');
+    const mine = await api()
+      .post(`/public/branches/${SOHO}/orders`)
+      .set(cara)
+      .send(pickup({ channel: 'web' }))
+      .expect(201);
+    await api()
+      .post(`/public/branches/${SOHO}/orders`)
+      .set(anonymous)
+      .send(pickup({ channel: 'web' }))
+      .expect(201);
+
+    const detail = (await api().get(`/orders/${mine.body.id}`).set(owner)).body;
+    expect(detail.history[0].actor).toEqual({
+      kind: 'customer',
+      id: '00000000-0000-4000-8000-0000000000c1',
+      name: 'Ada',
+    });
+
+    await api()
+      .post(`/orders/${mine.body.id}/transitions`)
+      .set(owner)
+      .send({ to: 'rejected', reason: 'Out of dough' })
+      .expect(200);
+
+    const list = await api().get('/customer/orders').set(cara).expect(200);
+    expect(list.body.nextCursor).toBeNull();
+    expect(list.body.orders).toHaveLength(1);
+    expect(list.body.orders[0]).toMatchObject({
+      id: mine.body.id,
+      number: 1,
+      restaurantName: 'Pasta Place',
+      branchName: 'Soho',
+      status: 'rejected',
+      totalMinor: 2600,
+      timeline: [
+        { status: 'received', reason: null },
+        { status: 'rejected', reason: 'Out of dough' },
+      ],
+    });
+    await api().get(`/customer/orders/${mine.body.id}`).set(cara).expect(200);
+
+    // Nobody else's.
+    expect((await api().get('/customer/orders').set(dan)).body.orders).toEqual([]);
+    await api().get(`/customer/orders/${mine.body.id}`).set(dan).expect(404);
+    await api().get('/customer/orders').set(owner).expect(403);
+    await api().get('/customer/orders').set(anonymous).expect(401);
   });
 });

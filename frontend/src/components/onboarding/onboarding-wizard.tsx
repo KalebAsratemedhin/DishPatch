@@ -10,18 +10,18 @@ import { BranchForm } from '@/components/branches/branch-form';
 import { DEFAULT_HOURS, HOURS_PRESETS } from '@/components/branches/service-hours-editor';
 import { weekdayIn } from '@/components/branches/hours';
 import { ServiceHoursForm } from '@/components/branches/service-hours-form';
-import { Field, FormError, invalid } from '@/components/forms/field';
-import { FullPageSpinner } from '@/components/full-page-status';
+import { Field, FormError, invalid } from '@dishpatch/ui/components/field';
+import { FullPageSpinner } from '@dishpatch/ui/components/full-page-status';
 import { Logo } from '@/components/landing/logo';
 import { LottieSvg } from '@/components/landing/lottie-svg';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Button, buttonVariants } from '@dishpatch/ui/components/button';
+import { Input } from '@dishpatch/ui/components/input';
 import { useActiveOrganization } from '@/hooks/use-organization';
 import { useSearchParam } from '@/hooks/use-search-param';
 import { useSession } from '@/hooks/use-session';
-import { errorMessage } from '@/lib/api-error';
-import { validate, type FieldErrors } from '@/lib/form';
-import { cn } from '@/lib/utils';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
+import { validate, type FieldErrors } from '@dishpatch/ui/lib/form';
+import { cn } from '@dishpatch/ui/lib/utils';
 import { useLogoutMutation } from '@/store/api/identity-api';
 import {
   useCreateBranchMutation,

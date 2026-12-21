@@ -1,4 +1,4 @@
-import { cn } from '@/lib/utils';
+import { cn } from '@dishpatch/ui/lib/utils';
 
 /**
  * `brand`: the terracotta brand color. `theme`: the screen's accent (`--primary`), which is lighter

@@ -23,16 +23,16 @@ import {
 import { useRouter } from 'next/navigation';
 import { useMemo, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
-import { ChoiceCards } from '@/components/forms/choice-cards';
-import { Field, FormError, invalid } from '@/components/forms/field';
+import { ChoiceCards } from '@dishpatch/ui/components/choice-cards';
+import { Field, FormError, invalid } from '@dishpatch/ui/components/field';
 import { FormCard, SubmitButton } from '@/components/forms/form-section';
-import { FullPageSpinner } from '@/components/full-page-status';
+import { FullPageSpinner } from '@dishpatch/ui/components/full-page-status';
 import { AddressSearch } from '@/components/maps/address-search';
 import { BranchPicker } from '@/components/menu/branch-picker';
-import { selectionRule } from '@/components/menu/modifier-groups';
+import { selectionRule } from '@dishpatch/ui/menu/format';
 import { PageHeader } from '@/components/page-header';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@dishpatch/ui/components/badge';
+import { Button } from '@dishpatch/ui/components/button';
 import {
   Dialog,
   DialogContent,
@@ -40,14 +40,14 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+} from '@dishpatch/ui/components/dialog';
+import { Input } from '@dishpatch/ui/components/input';
+import { Textarea } from '@dishpatch/ui/components/textarea';
 import { useActiveOrganization } from '@/hooks/use-organization';
-import { errorCode, errorMessage } from '@/lib/api-error';
-import { validate, type FieldErrors } from '@/lib/form';
-import { formatDelta, formatMoney } from '@/lib/money';
-import { cn } from '@/lib/utils';
+import { errorCode, errorMessage } from '@dishpatch/ui/lib/api-error';
+import { validate, type FieldErrors } from '@dishpatch/ui/lib/form';
+import { formatDelta, formatMoney } from '@dishpatch/ui/lib/money';
+import { cn } from '@dishpatch/ui/lib/utils';
 import { useGetPublicMenuQuery } from '@/store/api/catalog-api';
 import { usePlaceOrderMutation } from '@/store/api/orders-api';
 import { useListBranchesQuery } from '@/store/api/organization-api';

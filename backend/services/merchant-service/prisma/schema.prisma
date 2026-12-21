@@ -53,6 +53,8 @@ model Organization {
   id          String   @id @default(uuid()) @db.Uuid
   name        String
   phone       String?
+  /// Shown on the storefront's discover page and search. Off until the owner opts in.
+  listed      Boolean  @default(false)
   createdById String   @map("created_by_id") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz

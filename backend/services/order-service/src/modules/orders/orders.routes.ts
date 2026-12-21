@@ -1,7 +1,9 @@
 import {
   idParam,
   NotFoundError,
+  optionalCustomer,
   parseQuery,
+  requireCustomer,
   requireOrgRole,
   requireScope,
   ValidationError,
@@ -9,6 +11,7 @@ import {
   type Tenant,
 } from '@dishpatch/common';
 import {
+  customerOrdersQuery,
   listOrdersQuery,
   orderBody,
   orderSettingsBody,
@@ -165,14 +168,35 @@ export function publicOrdersRoutes(orders: OrdersService) {
   const router = Router();
   router.post('/branches/:id/orders', validateBody(publicOrderBody), async (req, res) => {
     const { channel, ...input } = req.body as z.output<typeof publicOrderBody>;
+    // Signed-in storefront customers get the order in their history; guests don't need an account.
+    const customer = optionalCustomer(req);
     sendPlacement(
       res,
       await orders.place(
         null,
         { ...input, branchId: branchId(req.params.id) },
-        { channel, actor: CUSTOMER(input.customer.name), idempotencyKey: idempotencyKey(req) },
+        {
+          channel,
+          actor: CUSTOMER(input.customer.name, customer?.customerId ?? null),
+          idempotencyKey: idempotencyKey(req),
+          customerId: customer?.customerId ?? null,
+        },
       ),
     );
+  });
+  return router;
+}
+
+/** A signed-in storefront customer's own orders (the gateway lets customer tokens call these). */
+export function customerOrdersRoutes(orders: OrdersService) {
+  const router = Router();
+  router.get('/customer/orders', async (req, res) => {
+    const { customerId } = requireCustomer(req);
+    res.json(await orders.listForCustomer(customerId, parseQuery(customerOrdersQuery, req.query)));
+  });
+  router.get('/customer/orders/:id', async (req, res) => {
+    const { customerId } = requireCustomer(req);
+    res.json(await orders.getForCustomer(customerId, idParam(req.params.id, 'Order not found')));
   });
   return router;
 }

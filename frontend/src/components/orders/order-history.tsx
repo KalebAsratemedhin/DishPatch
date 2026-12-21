@@ -6,12 +6,12 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { PageHeader } from '@/components/page-header';
-import { Badge } from '@/components/ui/badge';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { DatePicker } from '@/components/ui/date-picker';
-import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Badge } from '@dishpatch/ui/components/badge';
+import { Button, buttonVariants } from '@dishpatch/ui/components/button';
+import { DatePicker } from '@dishpatch/ui/components/date-picker';
+import { Input } from '@dishpatch/ui/components/input';
+import { Select } from '@dishpatch/ui/components/select';
+import { Skeleton } from '@dishpatch/ui/components/skeleton';
 import {
   Table,
   TableBody,
@@ -19,10 +19,10 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table';
+} from '@dishpatch/ui/components/table';
 import { useActiveOrganization } from '@/hooks/use-organization';
-import { errorMessage } from '@/lib/api-error';
-import { formatMoney } from '@/lib/money';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
+import { formatMoney } from '@dishpatch/ui/lib/money';
 import { channelLabel, itemsSummary, statusLabel, STATUS_TONE } from '@/lib/orders';
 import { useListOrdersQuery, type HistoryArgs } from '@/store/api/orders-api';
 import { useListBranchesQuery } from '@/store/api/organization-api';

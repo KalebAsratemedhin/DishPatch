@@ -6,13 +6,13 @@ import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { RoleGate } from '@/components/auth/guards';
 import { EmptyState } from '@/components/empty-state';
-import { ChoiceCards } from '@/components/forms/choice-cards';
-import { Field, FieldError, FormError, invalid } from '@/components/forms/field';
+import { ChoiceCards } from '@dishpatch/ui/components/choice-cards';
+import { Field, FieldError, FormError, invalid } from '@dishpatch/ui/components/field';
 import { SubmitButton } from '@/components/forms/form-section';
-import { FullPageSpinner } from '@/components/full-page-status';
+import { FullPageSpinner } from '@dishpatch/ui/components/full-page-status';
 import { PageHeader } from '@/components/page-header';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@dishpatch/ui/components/badge';
+import { Button } from '@dishpatch/ui/components/button';
 import {
   Dialog,
   DialogContent,
@@ -21,8 +21,8 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+} from '@dishpatch/ui/components/dialog';
+import { Input } from '@dishpatch/ui/components/input';
 import {
   Table,
   TableBody,
@@ -30,10 +30,10 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table';
+} from '@dishpatch/ui/components/table';
 import { useActiveOrganization } from '@/hooks/use-organization';
-import { errorMessage } from '@/lib/api-error';
-import { validate, type FieldErrors } from '@/lib/form';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
+import { validate, type FieldErrors } from '@dishpatch/ui/lib/form';
 import {
   useCreateApiKeyMutation,
   useListApiKeysQuery,

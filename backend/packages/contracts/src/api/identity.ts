@@ -41,6 +41,35 @@ export interface AuthResponse {
   user: UserProfile;
 }
 
+/** Storefront customer accounts (separate from staff users). */
+export const customerRegisterBody = z.object({
+  name: z.string().trim().min(1, 'Enter your name').max(100),
+  email: emailSchema,
+  password: passwordSchema,
+  phone: z
+    .string()
+    .trim()
+    .max(40)
+    .nullish()
+    .transform((value) => value || null),
+});
+export type CustomerRegisterBody = z.input<typeof customerRegisterBody>;
+
+export const updateCustomerBody = customerRegisterBody.pick({ name: true, phone: true });
+export type UpdateCustomerBody = z.input<typeof updateCustomerBody>;
+
+export interface CustomerProfile {
+  id: string;
+  email: string;
+  name: string;
+  phone: string | null;
+}
+
+export interface CustomerAuthResponse {
+  accessToken: string;
+  customer: CustomerProfile;
+}
+
 export const createApiKeyBody = z.object({
   name: z.string().trim().min(1, 'Name the key').max(80),
   scopes: z.array(z.enum(API_KEY_SCOPES)).min(1, 'Pick at least one scope'),

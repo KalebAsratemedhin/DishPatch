@@ -1,0 +1,41 @@
+{
+  "name": "@dishpatch/ui",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Shared web UI for the Dishpatch apps (dashboard and storefront): primitives, form fields, theme and helpers. Consumed as source (Next transpilePackages).",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    "./components/*": "./src/components/*.tsx",
+    "./lib/*": "./src/lib/*.ts",
+    "./menu/dish-dialog": "./src/menu/dish-dialog.tsx",
+    "./menu/format": "./src/menu/format.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.10.0",
+    "@dishpatch/contracts": "workspace:*",
+    "@reduxjs/toolkit": "^2.16.0",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
+    "lucide-react": "^1.94.0",
+    "next-themes": "^0.4.6",
+    "sonner": "^2.0.8",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "react": "^19",
+    "react-dom": "^19"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "~6.0.3"
+  }
+}

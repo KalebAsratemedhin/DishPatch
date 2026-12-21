@@ -1,7 +1,7 @@
 'use client';
 
 import { RequirePlatformRole } from '@/components/auth/guards';
-import { FullPageMessage, FullPageSpinner } from '@/components/full-page-status';
+import { FullPageMessage, FullPageSpinner } from '@dishpatch/ui/components/full-page-status';
 import { PageHeader } from '@/components/page-header';
 import {
   Table,
@@ -10,8 +10,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table';
-import { errorMessage } from '@/lib/api-error';
+} from '@dishpatch/ui/components/table';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
 import { useListAllOrganizationsQuery } from '@/store/api/organization-api';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });

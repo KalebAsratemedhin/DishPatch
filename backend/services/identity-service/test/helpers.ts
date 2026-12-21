@@ -63,7 +63,7 @@ export function setup(databaseUrl = 'postgresql://unused@localhost:1/none'): Tes
 
 export async function resetDatabase(db: Db) {
   await db.$executeRawUnsafe(
-    'TRUNCATE users, refresh_tokens, email_tokens, api_keys, outbox_events, processed_events CASCADE',
+    'TRUNCATE users, refresh_tokens, email_tokens, api_keys, customers, customer_refresh_tokens, outbox_events, processed_events CASCADE',
   );
 }
 

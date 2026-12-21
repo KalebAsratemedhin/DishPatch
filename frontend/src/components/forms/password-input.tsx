@@ -2,8 +2,8 @@
 
 import { Eye, EyeOff } from 'lucide-react';
 import { useState, type ComponentProps } from 'react';
-import { Input } from '@/components/ui/input';
-import { cn } from '@/lib/utils';
+import { Input } from '@dishpatch/ui/components/input';
+import { cn } from '@dishpatch/ui/lib/utils';
 
 /** 0: empty; 1: too short; 2: okay; 3: good; 4: strong. Length matters most. */
 function strengthOf(password: string): 0 | 1 | 2 | 3 | 4 {

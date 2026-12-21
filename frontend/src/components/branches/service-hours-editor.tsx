@@ -2,9 +2,9 @@
 
 import type { ServiceHours } from '@dishpatch/contracts';
 import { ArrowRight, Copy, Plus, X } from 'lucide-react';
-import { FieldError } from '@/components/forms/field';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { FieldError } from '@dishpatch/ui/components/field';
+import { Badge } from '@dishpatch/ui/components/badge';
+import { Button } from '@dishpatch/ui/components/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,11 +12,11 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Switch } from '@/components/ui/switch';
-import { TimePicker } from '@/components/ui/time-picker';
-import { formatTime } from '@/lib/time';
-import { cn } from '@/lib/utils';
+} from '@dishpatch/ui/components/dropdown-menu';
+import { Switch } from '@dishpatch/ui/components/switch';
+import { TimePicker } from '@dishpatch/ui/components/time-picker';
+import { formatTime } from '@dishpatch/ui/lib/time';
+import { cn } from '@dishpatch/ui/lib/utils';
 import { formatDuration, toMinutes } from './hours';
 
 export const DAY_NAMES = [

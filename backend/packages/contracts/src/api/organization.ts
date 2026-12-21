@@ -17,7 +17,10 @@ export const createOrganizationBody = z.object({
 });
 export type CreateOrganizationBody = z.input<typeof createOrganizationBody>;
 
-export const updateOrganizationBody = createOrganizationBody.partial();
+export const updateOrganizationBody = createOrganizationBody.partial().extend({
+  /** Show the restaurant on the storefront's discover page and search. */
+  listed: z.boolean().optional(),
+});
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/, 'Use HH:MM');
 
@@ -102,6 +105,8 @@ export interface Organization {
   id: string;
   name: string;
   phone: string | null;
+  /** Shown on the storefront's discover page and search. */
+  listed: boolean;
   createdAt: string;
 }
 

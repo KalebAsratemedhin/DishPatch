@@ -28,7 +28,10 @@ export const organizationApi = baseApi.injectEndpoints({
       query: (body) => ({ url: '/merchant/organizations', method: 'POST', body }),
       invalidatesTags: ['Organizations'],
     }),
-    updateOrganization: build.mutation<Organization, Partial<CreateOrganizationBody>>({
+    updateOrganization: build.mutation<
+      Organization,
+      Partial<CreateOrganizationBody> & { listed?: boolean }
+    >({
       query: (body) => ({ url: '/merchant/organizations/current', method: 'PATCH', body }),
       invalidatesTags: ['Organizations'],
     }),

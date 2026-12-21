@@ -16,6 +16,11 @@ export function errorCode(error: AnyError): string | undefined {
   return body(error)?.code;
 }
 
+/** The API's error details (e.g. the problems behind ORDER_INVALID), if any. */
+export function errorDetails<T>(error: AnyError): T | undefined {
+  return (body(error) as { details?: T } | undefined)?.details;
+}
+
 export function errorStatus(error: AnyError): number | string | undefined {
   return error && typeof error === 'object' && 'status' in error
     ? (error.status as number | string)

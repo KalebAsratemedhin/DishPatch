@@ -5,10 +5,10 @@ import { Timer, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { FormSection, SubmitButton, useSavedFlash } from '@/components/forms/form-section';
-import { FullPageSpinner } from '@/components/full-page-status';
-import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
-import { errorMessage } from '@/lib/api-error';
+import { FullPageSpinner } from '@dishpatch/ui/components/full-page-status';
+import { Input } from '@dishpatch/ui/components/input';
+import { Switch } from '@dishpatch/ui/components/switch';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
 import { useGetOrderSettingsQuery, useSetOrderSettingsMutation } from '@/store/api/orders-api';
 
 /** How a branch takes orders: auto-accept, and how long new orders wait before auto-reject. */

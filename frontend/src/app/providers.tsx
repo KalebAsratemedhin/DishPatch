@@ -3,7 +3,7 @@
 import { ThemeProvider } from 'next-themes';
 import { useState, type ReactNode } from 'react';
 import { Provider } from 'react-redux';
-import { Toaster } from '@/components/ui/sonner';
+import { Toaster } from '@dishpatch/ui/components/sonner';
 import { makeStore } from '@/store';
 
 export function Providers({ children }: { children: ReactNode }) {

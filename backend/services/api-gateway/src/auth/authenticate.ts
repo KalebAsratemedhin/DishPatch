@@ -7,8 +7,14 @@ import {
 } from '@dishpatch/contracts';
 import type { RequestHandler } from 'express';
 import { z } from 'zod';
-import { verifyAccessToken } from './access-token.js';
-import { apiKeyMayCall, isAdminRoute, isInternalRoute, isPublicRoute } from './routes.js';
+import { verifyAccessToken, verifyCustomerToken } from './access-token.js';
+import {
+  apiKeyMayCall,
+  customerMayCall,
+  isAdminRoute,
+  isInternalRoute,
+  isPublicRoute,
+} from './routes.js';
 
 export interface GatewayAuth {
   jwtSecret: string;
@@ -35,7 +41,8 @@ const uuid = z.uuid();
 /**
  * Establishes who is calling and in which organization, before anything reaches a service:
  * - an `x-api-key` (partner integrations), limited to the routes its scopes open;
- * - or a bearer access token whose session has not been signed out;
+ * - or a bearer access token whose session has not been signed out: a staff user's, or a
+ *   storefront customer's (only accepted on customer routes and public ones);
  * - and, when the request names an organization (`x-organization-id`), a membership in it.
  * Requests outside the caller's tenant scope are rejected here; services check it again.
  */
@@ -72,8 +79,22 @@ export function authenticate(auth: GatewayAuth): RequestHandler {
       };
     } else if (bearer) {
       const claims = await verifyAccessToken(bearer, secret);
-      const revoked = claims ? await auth.isSessionRevoked(claims.sid) : false;
-      if (claims && !revoked) {
+      const customer = claims ? null : await verifyCustomerToken(bearer, secret);
+      const sessionId = claims?.sid ?? customer?.sid;
+      const revoked = sessionId ? await auth.isSessionRevoked(sessionId) : false;
+      if (customer && !revoked) {
+        if (!customerMayCall(req.method, path)) {
+          throw new ForbiddenError('Customer accounts can’t use this endpoint');
+        }
+        actor = {
+          kind: 'customer',
+          customerId: customer.sub,
+          sessionId: customer.sid,
+          email: customer.email,
+          name: customer.name,
+          organization: null,
+        };
+      } else if (claims && !revoked) {
         actor = {
           kind: 'user',
           userId: claims.sub,

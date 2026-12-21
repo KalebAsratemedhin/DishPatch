@@ -26,6 +26,17 @@ export type AccessTokenClaims = z.infer<typeof accessTokenClaimsSchema>;
 
 export const ACCESS_TOKEN_ISSUER = 'dishpatch-identity';
 export const ACCESS_TOKEN_AUDIENCE = 'dishpatch';
+/** Customer tokens have their own audience, so they can never pass as a staff token. */
+export const CUSTOMER_TOKEN_AUDIENCE = 'dishpatch-customer';
+
+/** Claims of a customer's access token (storefront accounts). */
+export const customerTokenClaimsSchema = z.object({
+  sub: z.string(),
+  sid: z.string(),
+  email: z.string(),
+  name: z.string(),
+});
+export type CustomerTokenClaims = z.infer<typeof customerTokenClaimsSchema>;
 
 const tenantSchema = z.object({
   id: z.string(),
@@ -58,6 +69,16 @@ export const actorSchema = z.discriminatedUnion('kind', [
     scopes: z.array(z.enum(API_KEY_SCOPES)),
     organization: tenantSchema,
   }),
+  /** A signed-in storefront customer: only ever allowed on customer routes. */
+  z.object({
+    kind: z.literal('customer'),
+    customerId: z.string(),
+    sessionId: z.string(),
+    email: z.string(),
+    name: z.string(),
+    organization: z.null(),
+  }),
 ]);
 export type Actor = z.infer<typeof actorSchema>;
 export type UserActor = Extract<Actor, { kind: 'user' }>;
+export type CustomerActor = Extract<Actor, { kind: 'customer' }>;

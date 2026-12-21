@@ -29,6 +29,7 @@ export const LARGE = '40000000-0000-4000-8000-000000000001';
 const branch = (id: string, organizationId: string, name: string): BranchLookup => ({
   id,
   organizationId,
+  organizationName: organizationId === ORG ? 'Pasta Place' : 'Elsewhere Eats',
   name,
   timezone: 'Europe/London',
   active: true,
@@ -169,6 +170,21 @@ export function asApiKey(scopes: ApiKeyScope[], organizationId = ORG): Record<st
 }
 
 export const anonymous = { [HEADERS.internalToken]: token };
+
+/** A signed-in storefront customer. */
+export function asCustomer(
+  customerId = '00000000-0000-4000-8000-0000000000cc',
+  name = 'Cara',
+): Record<string, string> {
+  return signed({
+    kind: 'customer',
+    customerId,
+    sessionId: 'customer-session',
+    email: 'cara@example.com',
+    name,
+    organization: null,
+  });
+}
 
 /** Event types in the outbox, oldest first. */
 export async function outboxTypes(db: Db) {

@@ -4,7 +4,7 @@ import { itemBody, type Catalog, type MenuItem, type ServiceHours } from '@dishp
 import { Clock, Layers, Tag } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
-import { Field, FormError, invalid } from '@/components/forms/field';
+import { Field, FormError, invalid } from '@dishpatch/ui/components/field';
 import { SubmitButton } from '@/components/forms/form-section';
 import {
   Dialog,
@@ -13,15 +13,15 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
-import { Textarea } from '@/components/ui/textarea';
-import { errorMessage } from '@/lib/api-error';
-import { validate, type FieldErrors } from '@/lib/form';
-import { formatDelta, parseMoney, toAmount } from '@/lib/money';
-import { cn } from '@/lib/utils';
+} from '@dishpatch/ui/components/dialog';
+import { Input } from '@dishpatch/ui/components/input';
+import { Select } from '@dishpatch/ui/components/select';
+import { Switch } from '@dishpatch/ui/components/switch';
+import { Textarea } from '@dishpatch/ui/components/textarea';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
+import { validate, type FieldErrors } from '@dishpatch/ui/lib/form';
+import { formatDelta, parseMoney, toAmount } from '@dishpatch/ui/lib/money';
+import { cn } from '@dishpatch/ui/lib/utils';
 import { useCreateItemMutation, useUpdateItemMutation } from '@/store/api/catalog-api';
 import { ImageUpload, type ImageValue } from './image-upload';
 import { PriceInput } from './price-input';

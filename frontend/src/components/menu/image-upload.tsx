@@ -3,8 +3,8 @@
 import { ImagePlus, Loader2, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import { errorMessage } from '@/lib/api-error';
+import { Button } from '@dishpatch/ui/components/button';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
 import { useSignImageUploadMutation } from '@/store/api/catalog-api';
 
 const MAX_BYTES = 8 * 1024 * 1024;

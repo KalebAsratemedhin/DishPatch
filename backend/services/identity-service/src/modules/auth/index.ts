@@ -1,7 +1,7 @@
 import type { Express } from 'express';
 import { authRoutes } from './auth.routes.js';
 import { createAuthService, type AuthServiceDeps } from './auth.service.js';
-import { Sessions, type SessionDenylist } from './sessions.js';
+import { Sessions, userTokenStore, type SessionDenylist } from './sessions.js';
 
 export type { SessionDenylist } from './sessions.js';
 export type { AuthSettings } from './settings.js';
@@ -10,7 +10,7 @@ export type AuthModuleDeps = Omit<AuthServiceDeps, 'sessions'> & { denylist: Ses
 
 export function createAuthModule(deps: AuthModuleDeps) {
   const sessions = new Sessions(
-    deps.db,
+    userTokenStore(deps.db),
     deps.denylist,
     deps.settings.refreshTokenTtlDays,
     deps.logger,

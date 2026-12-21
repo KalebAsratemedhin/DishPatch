@@ -1,5 +1,7 @@
 packages:
   - frontend
+  - storefront
+  - packages/*
   - backend/packages/*
   - backend/services/*
 

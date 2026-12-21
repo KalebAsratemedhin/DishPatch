@@ -3,12 +3,12 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { FormError } from '@/components/forms/field';
-import { FullPageSpinner } from '@/components/full-page-status';
-import { Button } from '@/components/ui/button';
+import { FormError } from '@dishpatch/ui/components/field';
+import { FullPageSpinner } from '@dishpatch/ui/components/full-page-status';
+import { Button } from '@dishpatch/ui/components/button';
 import { useActiveOrganization } from '@/hooks/use-organization';
 import { useSession } from '@/hooks/use-session';
-import { errorMessage } from '@/lib/api-error';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
 import { ORG_ROLE_LABELS } from '@/lib/roles';
 import { useLogoutMutation } from '@/store/api/identity-api';
 import {

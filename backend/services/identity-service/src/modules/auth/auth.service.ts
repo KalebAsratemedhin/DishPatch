@@ -128,7 +128,7 @@ export function createAuthService({
     /** Rotates the refresh token. Throws REFRESH_CONFLICT when another tab just rotated it. */
     async refresh(refreshToken: string, userAgent?: string): Promise<SignedIn> {
       const issued = await sessions.rotate(refreshToken, userAgent);
-      return signedIn(await existingUser(issued.userId), issued);
+      return signedIn(await existingUser(issued.ownerId), issued);
     },
 
     async logout(refreshToken: string): Promise<void> {

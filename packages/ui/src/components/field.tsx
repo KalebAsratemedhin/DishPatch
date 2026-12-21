@@ -1,7 +1,7 @@
 import { CircleAlert, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Badge } from '@/components/ui/badge';
-import { Label } from '@/components/ui/label';
+import { Badge } from './badge';
+import { Label } from './label';
 
 /** A small "Optional" tag for labels, instead of "(optional)" in the text. */
 export function OptionalTag() {

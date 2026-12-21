@@ -13,8 +13,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Button } from '@/components/ui/button';
+} from '@dishpatch/ui/components/dropdown-menu';
+import { Button } from '@dishpatch/ui/components/button';
 import { useSession } from '@/hooks/use-session';
 import { PLATFORM_ROLE_LABELS } from '@/lib/roles';
 import { useLogoutMutation } from '@/store/api/identity-api';

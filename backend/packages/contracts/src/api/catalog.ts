@@ -280,3 +280,47 @@ export interface CartValidation {
   prepTimeMinutes: number;
   menuVersion: number;
 }
+
+/** Finding listed restaurants (public): by name, dish, street or city, and/or near a point. */
+export const restaurantSearchQuery = z
+  .object({
+    q: z.string().trim().max(100).optional(),
+    lat: z.coerce.number().min(-90).max(90).optional(),
+    lng: z.coerce.number().min(-180).max(180).optional(),
+    /** Only places open right now. */
+    openNow: z
+      .enum(['true', 'false'])
+      .optional()
+      .transform((value) => value === 'true'),
+    limit: z.coerce.number().int().min(1).max(50).default(30),
+  })
+  .refine((query) => (query.lat === undefined) === (query.lng === undefined), {
+    message: 'Give both lat and lng',
+    path: ['lat'],
+  });
+export type RestaurantSearchQuery = z.input<typeof restaurantSearchQuery>;
+
+/** One branch of a listed restaurant, as discovery shows it. */
+export interface PublicRestaurant {
+  branchId: string;
+  /** The organization's name (the brand). */
+  restaurantName: string;
+  branchName: string;
+  address: { line1: string; city: string; postalCode: string | null; country: string };
+  location: { lat: number; lng: number };
+  /** Taking orders at all (not paused). */
+  acceptingOrders: boolean;
+  openNow: boolean;
+  deliveryRadiusKm: number;
+  /** From the searched point; null without one. */
+  distanceKm: number | null;
+  /** Whether the searched point is inside the delivery area; null without one. */
+  deliversThere: boolean | null;
+  /** A few dishes: the ones that matched the search, otherwise the first on the menu. */
+  dishes: string[];
+  image: MenuImage | null;
+}
+
+export interface RestaurantSearchResult {
+  restaurants: PublicRestaurant[];
+}

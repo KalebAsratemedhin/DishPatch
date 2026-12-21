@@ -12,6 +12,9 @@ import {
   canTransition,
   ORDER_STATUSES,
   type BranchLookup,
+  type CustomerOrder,
+  type CustomerOrderPage,
+  type customerOrdersQuery,
   type DeliveryAddress,
   type EventEnvelope,
   type listOrdersQuery,
@@ -31,7 +34,7 @@ import { SYSTEM, type OrderActor } from './actors.js';
 import type { OrdersDeps } from './deps.js';
 import { createdEvent, prepTimeEvent, transitionEvents } from './events.js';
 import { distanceKm } from './geo.js';
-import { toDetail, toOrder, type OrderWithItems } from './mappers.js';
+import { toCustomerOrder, toDetail, toOrder, type OrderWithItems } from './mappers.js';
 
 type Tx = Prisma.TransactionClient;
 type OrderInput = Omit<z.output<typeof orderBody>, 'externalRef'> & { externalRef?: string | null };
@@ -42,6 +45,8 @@ export interface Intake {
   actor: OrderActor;
   /** Retried submissions with the same key return the first order. */
   idempotencyKey?: string | null;
+  /** The signed-in storefront customer placing it, if any. */
+  customerId?: string | null;
 }
 
 export const DEFAULT_SETTINGS = { autoAccept: false, acceptTimeoutMinutes: 5 };
@@ -273,6 +278,9 @@ export function createOrdersService({
               customerName: input.customer.name,
               customerPhone: input.customer.phone,
               customerEmail: input.customer.email,
+              customerId: intake.customerId ?? null,
+              restaurantName: branch.organizationName,
+              branchName: branch.name,
               deliveryAddress: address
                 ? (address as unknown as Prisma.InputJsonValue)
                 : Prisma.DbNull,
@@ -356,6 +364,45 @@ export function createOrdersService({
     },
 
     /** Newest first, filtered; managers and staff see their branch only. */
+    /** A customer's own orders, newest first. */
+    async listForCustomer(
+      customerId: string,
+      query: z.output<typeof customerOrdersQuery>,
+    ): Promise<CustomerOrderPage> {
+      const cursor = query.cursor ? decodeCursor(query.cursor) : null;
+      const rows = await db.order.findMany({
+        where: {
+          customerId,
+          ...(cursor
+            ? {
+                OR: [
+                  { createdAt: { lt: cursor.createdAt } },
+                  { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+                ],
+              }
+            : {}),
+        },
+        include: { items: true, history: true },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: query.limit + 1,
+      });
+      const page = rows.slice(0, query.limit);
+      return {
+        orders: page.map(toCustomerOrder),
+        nextCursor: rows.length > query.limit ? encodeCursor(page.at(-1)!) : null,
+      };
+    },
+
+    /** One of a customer's orders; someone else's reads as not found. */
+    async getForCustomer(customerId: string, orderId: string): Promise<CustomerOrder> {
+      const order = await db.order.findFirst({
+        where: { id: orderId, customerId },
+        include: { items: true, history: true },
+      });
+      if (!order) throw new NotFoundError('Order not found');
+      return toCustomerOrder(order);
+    },
+
     async list(tenant: Tenant, query: z.output<typeof listOrdersQuery>): Promise<OrderPage> {
       const only = visibleBranchId(tenant);
       if (query.branchId && !canAccessBranch(tenant, query.branchId)) {

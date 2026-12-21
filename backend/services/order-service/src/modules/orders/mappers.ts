@@ -1,4 +1,5 @@
 import type {
+  CustomerOrder,
   DeliveryAddress,
   Order as OrderDto,
   OrderDetail,
@@ -60,3 +61,37 @@ export const toDetail = (order: OrderWithItems & { history: OrderTransition[] })
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
     .map(toHistoryEntry),
 });
+
+/** Statuses whose note is the reason, shown to the customer. */
+const WITH_REASON = new Set(['rejected', 'cancelled', 'failed']);
+
+/** An order as its customer sees it: no staff notes, just the steps (and why, if it stopped). */
+export const toCustomerOrder = (
+  order: OrderWithItems & { history: OrderTransition[] },
+): CustomerOrder => {
+  const dto = toOrder(order);
+  return {
+    id: dto.id,
+    number: dto.number,
+    restaurantName: order.restaurantName,
+    branchId: dto.branchId,
+    branchName: order.branchName,
+    status: dto.status,
+    fulfillment: dto.fulfillment,
+    deliveryAddress: dto.deliveryAddress,
+    notes: dto.notes,
+    items: dto.items,
+    currency: dto.currency,
+    totalMinor: dto.totalMinor,
+    readyAt: dto.readyAt,
+    createdAt: dto.createdAt,
+    timeline: [...order.history]
+      .filter((row) => row.fromStatus !== row.toStatus)
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+      .map((row) => ({
+        status: row.toStatus,
+        at: row.createdAt.toISOString(),
+        reason: WITH_REASON.has(row.toStatus) ? row.note : null,
+      })),
+  };
+};

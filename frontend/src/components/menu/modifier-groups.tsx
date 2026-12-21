@@ -1,13 +1,14 @@
 'use client';
 
+import { selectionRule } from '@dishpatch/ui/menu/format';
 import { modifierGroupBody, type Catalog, type ModifierGroup } from '@dishpatch/contracts';
 import { Layers, MoreHorizontal, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { EmptyState } from '@/components/empty-state';
-import { Field, FieldError, FormError, invalid } from '@/components/forms/field';
+import { Field, FieldError, FormError, invalid } from '@dishpatch/ui/components/field';
 import { SubmitButton } from '@/components/forms/form-section';
-import { Button } from '@/components/ui/button';
+import { Button } from '@dishpatch/ui/components/button';
 import {
   Dialog,
   DialogContent,
@@ -15,33 +16,25 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@dishpatch/ui/components/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
-import { errorMessage } from '@/lib/api-error';
-import { validate, type FieldErrors } from '@/lib/form';
-import { formatDelta, parseMoney, toAmount } from '@/lib/money';
-import { cn } from '@/lib/utils';
+} from '@dishpatch/ui/components/dropdown-menu';
+import { Input } from '@dishpatch/ui/components/input';
+import { Switch } from '@dishpatch/ui/components/switch';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
+import { validate, type FieldErrors } from '@dishpatch/ui/lib/form';
+import { formatDelta, parseMoney, toAmount } from '@dishpatch/ui/lib/money';
+import { cn } from '@dishpatch/ui/lib/utils';
 import {
   useCreateModifierGroupMutation,
   useDeleteModifierGroupMutation,
   useReplaceModifierGroupMutation,
 } from '@/store/api/catalog-api';
 import { PriceInput } from './price-input';
-
-/** "Pick 1", "Pick up to 3", "Pick 1–2", "Optional". */
-export function selectionRule(group: Pick<ModifierGroup, 'minSelect' | 'maxSelect'>) {
-  const { minSelect: min, maxSelect: max } = group;
-  if (min === max) return `Pick ${min}`;
-  if (min === 0) return max === 1 ? 'Optional, pick 1' : `Optional, up to ${max}`;
-  return `Pick ${min}–${max}`;
-}
 
 /** Reusable choice groups (sizes, extras, sauces) that items opt into. */
 export function ModifierGroups({ catalog, canEdit }: { catalog: Catalog; canEdit: boolean }) {

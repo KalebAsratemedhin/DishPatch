@@ -5,9 +5,9 @@ import { Ban, Check, EyeOff, MoreHorizontal, Search, Tag } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { EmptyState } from '@/components/empty-state';
-import { Field } from '@/components/forms/field';
+import { Field } from '@dishpatch/ui/components/field';
 import { SubmitButton } from '@/components/forms/form-section';
-import { Button } from '@/components/ui/button';
+import { Button } from '@dishpatch/ui/components/button';
 import {
   Dialog,
   DialogContent,
@@ -15,17 +15,17 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@dishpatch/ui/components/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
-import { errorMessage } from '@/lib/api-error';
-import { formatMoney, parseMoney, toAmount } from '@/lib/money';
-import { cn } from '@/lib/utils';
+} from '@dishpatch/ui/components/dropdown-menu';
+import { Input } from '@dishpatch/ui/components/input';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
+import { formatMoney, parseMoney, toAmount } from '@dishpatch/ui/lib/money';
+import { cn } from '@dishpatch/ui/lib/utils';
 import {
   useGetMenuStatesQuery,
   useSetItemAvailabilityMutation,

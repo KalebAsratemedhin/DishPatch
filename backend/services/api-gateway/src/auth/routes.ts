@@ -14,6 +14,10 @@ const PUBLIC_ROUTES: RouteRule[] = [
     path: /^\/identity\/auth\/(register|login|refresh|logout|password\/forgot|password\/reset|email\/verify)$/,
   },
   { method: 'GET', path: /^\/merchant\/invitations\/lookup\/[^/]+$/ },
+  // Storefront customer accounts.
+  { method: 'POST', path: /^\/identity\/customer\/auth\/(register|login|refresh|logout)$/ },
+  // Listed restaurants (discover/search), and branch menus as customer channels see them.
+  { method: 'GET', path: /^\/merchant\/public\/restaurants$/ },
   // Branch menus, as customer channels see them.
   { method: 'GET', path: /^\/merchant\/public\/branches\/[^/]+\/menu$/ },
   // The ordering API for restaurants' own websites and apps.
@@ -22,7 +26,17 @@ const PUBLIC_ROUTES: RouteRule[] = [
 
 /** Credential endpoints: rate-limited harder per IP (password guessing, email flooding). */
 export const CREDENTIAL_ROUTES =
-  /^\/identity\/auth\/(register|login|password\/forgot|password\/reset)$/;
+  /^\/identity\/(auth\/(register|login|password\/forgot|password\/reset)|customer\/auth\/(register|login))$/;
+
+/**
+ * What a signed-in customer may call, besides public routes (where their token, when sent, links
+ * e.g. an order to their account). Customer tokens open nothing else.
+ */
+const CUSTOMER_ROUTES: RouteRule[] = [
+  { method: 'GET', path: /^\/identity\/customer\/me$/ },
+  { method: 'PATCH', path: /^\/identity\/customer\/me$/ },
+  { method: 'GET', path: /^\/order\/customer\/orders(\/[^/]+)?$/ },
+];
 
 /** What each API key scope opens. API keys can call nothing else. */
 const API_KEY_ROUTES: Record<ApiKeyScope, RouteRule[]> = {
@@ -40,6 +54,9 @@ const matches = (rules: RouteRule[], method: string, path: string) =>
   rules.some((rule) => rule.method === method && rule.path.test(path));
 
 export const isPublicRoute = (method: string, path: string) => matches(PUBLIC_ROUTES, method, path);
+
+export const customerMayCall = (method: string, path: string) =>
+  matches(CUSTOMER_ROUTES, method, path) || isPublicRoute(method, path);
 
 export const apiKeyMayCall = (scopes: ApiKeyScope[], method: string, path: string) =>
   scopes.some((scope) => matches(API_KEY_ROUTES[scope], method, path));

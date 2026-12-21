@@ -1,4 +1,4 @@
-import { Badge } from '@/components/ui/badge';
+import { Badge } from '@dishpatch/ui/components/badge';
 import type { BranchStatus } from './hours';
 
 const VARIANTS = { open: 'success', closed: 'neutral', paused: 'warning' } as const;

@@ -4,10 +4,10 @@ import { inviteBody, type Branch, type OrgRole } from '@dishpatch/contracts';
 import { ChefHat, Crown, Mail, Store, UserCog } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
-import { ChoiceCards } from '@/components/forms/choice-cards';
-import { Field, FormError, invalid } from '@/components/forms/field';
+import { ChoiceCards } from '@dishpatch/ui/components/choice-cards';
+import { Field, FormError, invalid } from '@dishpatch/ui/components/field';
 import { SubmitButton } from '@/components/forms/form-section';
-import { Button } from '@/components/ui/button';
+import { Button } from '@dishpatch/ui/components/button';
 import {
   Dialog,
   DialogContent,
@@ -16,12 +16,12 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Select } from '@/components/ui/select';
+} from '@dishpatch/ui/components/dialog';
+import { Input } from '@dishpatch/ui/components/input';
+import { Select } from '@dishpatch/ui/components/select';
 import { useActiveOrganization } from '@/hooks/use-organization';
-import { errorMessage } from '@/lib/api-error';
-import { validate, type FieldErrors } from '@/lib/form';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
+import { validate, type FieldErrors } from '@dishpatch/ui/lib/form';
 import { ORG_ROLE_DESCRIPTIONS, ORG_ROLE_LABELS } from '@/lib/roles';
 import { useCreateInvitationMutation } from '@/store/api/organization-api';
 

@@ -3,7 +3,7 @@
 import { categoryBody, type MenuCategory, type ServiceHours } from '@dishpatch/contracts';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
-import { Field, FormError, invalid } from '@/components/forms/field';
+import { Field, FormError, invalid } from '@dishpatch/ui/components/field';
 import { SubmitButton } from '@/components/forms/form-section';
 import {
   Dialog,
@@ -12,11 +12,11 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { errorMessage } from '@/lib/api-error';
-import { validate, type FieldErrors } from '@/lib/form';
+} from '@dishpatch/ui/components/dialog';
+import { Input } from '@dishpatch/ui/components/input';
+import { Textarea } from '@dishpatch/ui/components/textarea';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
+import { validate, type FieldErrors } from '@dishpatch/ui/lib/form';
 import { useCreateCategoryMutation, useUpdateCategoryMutation } from '@/store/api/catalog-api';
 import { ScheduleField } from './schedule-field';
 

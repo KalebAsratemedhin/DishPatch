@@ -1,4 +1,11 @@
-import type { Actor, ApiKeyScope, OrgRole, TenantScope, UserActor } from '@dishpatch/contracts';
+import type {
+  Actor,
+  ApiKeyScope,
+  CustomerActor,
+  OrgRole,
+  TenantScope,
+  UserActor,
+} from '@dishpatch/contracts';
 import type { Request } from 'express';
 import { AppError, ForbiddenError, UnauthorizedError } from '../errors.js';
 
@@ -13,6 +20,20 @@ export function requireUser(req: Request): UserActor {
   const actor = requireActor(req);
   if (actor.kind !== 'user') throw new ForbiddenError('This endpoint needs a signed-in user');
   return actor;
+}
+
+/** A signed-in storefront customer, or a 401/403. */
+export function requireCustomer(req: Request): CustomerActor {
+  const actor = requireActor(req);
+  if (actor.kind !== 'customer') {
+    throw new ForbiddenError('This endpoint needs a signed-in customer');
+  }
+  return actor;
+}
+
+/** The customer behind the request, if one is signed in (for endpoints guests may use too). */
+export function optionalCustomer(req: Request): CustomerActor | null {
+  return req.actor?.kind === 'customer' ? req.actor : null;
 }
 
 export interface Tenant {

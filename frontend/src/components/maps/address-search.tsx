@@ -3,10 +3,10 @@
 import type { GeocodeResult } from '@dishpatch/contracts';
 import { Loader2, MapPin, Search } from 'lucide-react';
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { errorMessage } from '@/lib/api-error';
-import { cn } from '@/lib/utils';
+import { Button } from '@dishpatch/ui/components/button';
+import { Input } from '@dishpatch/ui/components/input';
+import { errorMessage } from '@dishpatch/ui/lib/api-error';
+import { cn } from '@dishpatch/ui/lib/utils';
 import { useLazySearchAddressQuery } from '@/store/api/geocoding-api';
 
 /**
