@@ -7,6 +7,8 @@ import { registerConsumers } from './consumers/index.js';
 import { createDb } from './infra/db.js';
 import { createEventPublisher } from './infra/events.js';
 import { createNominatimGeocoder } from './infra/geocoder.js';
+import { createCloudinaryImages, parseCloudinaryUrl } from './infra/images.js';
+import { createRedisMenuCache } from './infra/menu-cache.js';
 
 const logger = createLogger({
   service: SERVICE,
@@ -55,6 +57,8 @@ const app = buildApp({
     },
   },
   appUrl: config.APP_URL,
+  menuCache: createRedisMenuCache(redis),
+  images: createCloudinaryImages(parseCloudinaryUrl(config.CLOUDINARY_URL)),
   devRoutes: config.NODE_ENV !== 'production',
   readinessChecks: {
     database: () => db.$queryRaw`SELECT 1`,

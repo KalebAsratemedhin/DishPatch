@@ -17,4 +17,6 @@ export interface OrganizationDeps {
   logger: Logger;
   /** Frontend URL, for links in emails. */
   appUrl: string;
+  /** Called after a branch's details or hours change (e.g. to drop its cached menu). */
+  onBranchChanged?: (branchId: string) => Promise<void>;
 }

@@ -19,7 +19,6 @@
     "infra:up": "docker compose -f infra/docker-compose.yml up -d --wait",
     "infra:down": "docker compose -f infra/docker-compose.yml down",
     "setup:env": "node scripts/setup-env.mjs",
-    "new:service": "node scripts/new-service.mjs",
     "prepare": "husky"
   },
   "devDependencies": {

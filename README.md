@@ -170,9 +170,8 @@ dishpatch/
 │   │   ├── messaging/        #   RabbitMQ bus (confirms, retry, dead-letter), outbox relay, idempotency
 │   │   ├── cache/            #   Redis client, read-through cache, locks, rate limiting
 │   │   └── tsconfig/ eslint-config/
-│   └── templates/service/    # template used by `pnpm new:service`
 ├── infra/                    # docker-compose for local Postgres, Redis and RabbitMQ
-├── scripts/                  # setup-env, new-service
+├── scripts/                  # setup-env
 └── .github/                  # CI and deploy workflows
 ```
 
@@ -279,7 +278,6 @@ curl -X POST http://localhost:4000/api/order/dev/ping \
 | `pnpm lint` / `pnpm typecheck` / `pnpm format`                           | Code checks and formatting                                                                                                                                                                                |
 | `pnpm test`                                                              | Unit tests. Integration tests (RabbitMQ, Redis, Postgres) run when `DATABASE_URL`, `REDIS_URL` and `RABBITMQ_URL` are set, as in CI. Database tests create their own `dishpatch_test_<service>` databases |
 | `pnpm --filter @dishpatch/<name>-service db:migrate:dev --name <change>` | Create a migration after editing a service's `schema.prisma`                                                                                                                                              |
-| `pnpm new:service <name> --port <port>`                                  | Create a new backend service from the template                                                                                                                                                            |
 | `pnpm infra:down`                                                        | Stop the local infrastructure                                                                                                                                                                             |
 
 To run integration tests locally against `pnpm infra:up`:

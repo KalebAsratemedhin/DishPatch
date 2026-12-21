@@ -19,6 +19,12 @@ export const config = loadConfig(
     /** Nominatim's usage policy asks for a User-Agent naming the application (add a contact URL). */
     GEOCODER_USER_AGENT: z.string().min(1).default('Dishpatch/0.1'),
     NOMINATIM_URL: z.url().default('https://nominatim.openstreetmap.org'),
+    /** cloudinary://<api_key>:<api_secret>@<cloud_name>. Without it, menu items have no images. */
+    CLOUDINARY_URL: z
+      .string()
+      .optional()
+      .transform((value) => value || undefined)
+      .pipe(z.string().startsWith('cloudinary://').optional()),
   }),
 );
 

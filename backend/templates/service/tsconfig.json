@@ -1,8 +1,0 @@
-{
-  "extends": "@dishpatch/tsconfig/service.json",
-  "compilerOptions": {
-    "outDir": "dist",
-    "rootDir": "."
-  },
-  "include": ["src", "test", "prisma.config.ts"]
-}

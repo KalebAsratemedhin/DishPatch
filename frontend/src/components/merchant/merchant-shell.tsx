@@ -35,13 +35,7 @@ const NAV: (NavItem & { roles: OrgRole[] })[] = [
     comingIn: 'Phase 3',
     roles: ALL,
   },
-  {
-    label: 'Menu',
-    icon: UtensilsCrossed,
-    href: '/dashboard/menu',
-    comingIn: 'Phase 2',
-    roles: ALL,
-  },
+  { label: 'Menu', icon: UtensilsCrossed, href: '/dashboard/menu', roles: ALL },
   { label: 'Branches', icon: Store, href: '/dashboard/branches', roles: ALL },
   { label: 'Team', icon: Users, href: '/dashboard/team', roles: ['org_owner', 'branch_manager'] },
   {

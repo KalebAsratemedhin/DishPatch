@@ -5,6 +5,8 @@ export * from './services.js';
 export * from './api/identity.js';
 export * from './api/organization.js';
 export * from './api/geocoding.js';
+export * from './api/catalog.js';
 export * from './events/identity.js';
 export * from './events/organization.js';
+export * from './events/catalog.js';
 export * from './events/system.js';

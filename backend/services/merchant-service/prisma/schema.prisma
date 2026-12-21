@@ -8,7 +8,7 @@ generator client {
 datasource db {
   provider = "postgresql"
   // One Postgres schema per module (public holds the outbox and processed events).
-  schemas  = ["public", "organization"]
+  schemas  = ["public", "organization", "catalog"]
 }
 
 /// Transactional outbox: events written with the change that produced them, published by the relay.
@@ -154,4 +154,134 @@ model Invitation {
   @@index([organizationId])
   @@map("invitations")
   @@schema("organization")
+}
+
+// ---------------------------------------------------------------------------------------------
+// catalog module: one menu per organization, with per-branch availability, visibility and price
+// Branches are referenced by id only (they belong to the organization module).
+// ---------------------------------------------------------------------------------------------
+
+/// The organization's catalog settings. `version` increases with every catalog change.
+model Catalog {
+  organizationId String   @id @map("organization_id") @db.Uuid
+  /// ISO 4217; prices are integers in its minor unit.
+  currency       String   @default("USD")
+  version        Int      @default(0)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("catalogs")
+  @@schema("catalog")
+}
+
+model MenuCategory {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String
+  description    String?
+  position       Int
+  /// Offered only in these local ranges (serviceHoursSchema); null: whenever the branch is open.
+  schedule       Json?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  items MenuItem[]
+
+  @@index([organizationId, position])
+  @@map("categories")
+  @@schema("catalog")
+}
+
+model MenuItem {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  categoryId      String   @map("category_id") @db.Uuid
+  name            String
+  description     String?
+  priceMinor      Int      @map("price_minor")
+  prepTimeMinutes Int      @map("prep_time_minutes")
+  /// Organization-wide switch.
+  available       Boolean  @default(true)
+  schedule        Json?
+  /// Cloudinary public id.
+  imagePublicId   String?  @map("image_public_id")
+  position        Int
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  category       MenuCategory        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  modifierGroups ItemModifierGroup[]
+  branchStates   BranchItemState[]
+
+  @@index([organizationId])
+  @@index([categoryId, position])
+  @@map("items")
+  @@schema("catalog")
+}
+
+/// A reusable choice, e.g. "Size" (pick 1) or "Extras" (pick up to 3).
+model ModifierGroup {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String
+  minSelect      Int      @map("min_select")
+  maxSelect      Int      @map("max_select")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  options ModifierOption[]
+  items   ItemModifierGroup[]
+
+  @@index([organizationId])
+  @@map("modifier_groups")
+  @@schema("catalog")
+}
+
+model ModifierOption {
+  id              String  @id @default(uuid()) @db.Uuid
+  groupId         String  @map("group_id") @db.Uuid
+  name            String
+  priceDeltaMinor Int     @map("price_delta_minor")
+  available       Boolean @default(true)
+  position        Int
+
+  group ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, position])
+  @@map("modifier_options")
+  @@schema("catalog")
+}
+
+model ItemModifierGroup {
+  itemId   String @map("item_id") @db.Uuid
+  groupId  String @map("group_id") @db.Uuid
+  position Int
+
+  item  MenuItem      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  group ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@id([itemId, groupId])
+  @@index([groupId])
+  @@map("item_modifier_groups")
+  @@schema("catalog")
+}
+
+/// One item at one branch: taken off (86), hidden, or priced differently. No row: as the catalog.
+model BranchItemState {
+  branchId         String    @map("branch_id") @db.Uuid
+  itemId           String    @map("item_id") @db.Uuid
+  organizationId   String    @map("organization_id") @db.Uuid
+  available        Boolean   @default(true)
+  /// When an item taken off comes back by itself; null: until turned back on.
+  unavailableUntil DateTime? @map("unavailable_until") @db.Timestamptz
+  hidden           Boolean   @default(false)
+  /// Null: the catalog price.
+  priceMinor       Int?      @map("price_minor")
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  item MenuItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@id([branchId, itemId])
+  @@index([organizationId])
+  @@map("branch_item_states")
+  @@schema("catalog")
 }

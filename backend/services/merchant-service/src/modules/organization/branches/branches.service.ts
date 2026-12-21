@@ -43,7 +43,9 @@ export function createBranchesService({
   db,
   events,
   geocoder,
-}: Pick<OrganizationDeps, 'db' | 'events' | 'geocoder'>) {
+  logger,
+  onBranchChanged,
+}: Pick<OrganizationDeps, 'db' | 'events' | 'geocoder' | 'logger' | 'onBranchChanged'>) {
   /**
    * A branch of the tenant's organization. Branches of other organizations are reported as not
    * found (their existence is not revealed); other branches of the same organization as forbidden.
@@ -78,6 +80,9 @@ export function createBranchesService({
       return updated;
     });
     events.notify();
+    await onBranchChanged?.(branchId).catch((err: unknown) =>
+      logger.warn({ err, branchId }, 'Branch change listener failed'),
+    );
     return toBranch(branch);
   }
 

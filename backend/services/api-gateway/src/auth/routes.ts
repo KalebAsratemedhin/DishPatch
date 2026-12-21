@@ -14,6 +14,8 @@ const PUBLIC_ROUTES: RouteRule[] = [
     path: /^\/identity\/auth\/(register|login|refresh|logout|password\/forgot|password\/reset|email\/verify)$/,
   },
   { method: 'GET', path: /^\/merchant\/invitations\/lookup\/[^/]+$/ },
+  // Branch menus, as customer channels see them.
+  { method: 'GET', path: /^\/merchant\/public\/branches\/[^/]+\/menu$/ },
 ];
 
 /** Credential endpoints: rate-limited harder per IP (password guessing, email flooding). */

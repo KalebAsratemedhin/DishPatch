@@ -3,6 +3,7 @@
 import type { Branch } from '@dishpatch/contracts';
 import {
   ArrowRight,
+  Ban,
   Bike,
   Check,
   ChefHat,
@@ -30,6 +31,7 @@ import { useActiveOrganization } from '@/hooks/use-organization';
 import { useSession } from '@/hooks/use-session';
 import { ORG_ROLE_LABELS } from '@/lib/roles';
 import { cn } from '@/lib/utils';
+import { useGetCatalogQuery } from '@/store/api/catalog-api';
 import { useListApiKeysQuery } from '@/store/api/identity-api';
 import {
   useListBranchesQuery,
@@ -55,6 +57,7 @@ export function Overview() {
   const members = useListMembersQuery(org.id, { skip: !canManageTeam });
   const invitations = useListInvitationsQuery(org.id, { skip: !canManageTeam });
   const apiKeys = useListApiKeysQuery(org.id, { skip: !isOwner });
+  const catalog = useGetCatalogQuery(org.id, { skip: !isOwner });
 
   const now = new Date();
   const firstName = user?.name.split(/\s+/)[0];
@@ -165,7 +168,9 @@ export function Overview() {
         />
         {isOwner ? (
           <SetupChecklist
-            loading={branches.isLoading || members.isLoading || apiKeys.isLoading}
+            loading={
+              branches.isLoading || members.isLoading || apiKeys.isLoading || catalog.isLoading
+            }
             steps={[
               {
                 label: 'Confirm your email',
@@ -185,6 +190,12 @@ export function Overview() {
                 href: list.some((b) => b.serviceHours.length === 0)
                   ? `/dashboard/branches/${list.find((b) => b.serviceHours.length === 0)!.id}`
                   : '/dashboard/branches',
+              },
+              {
+                label: 'Build your menu',
+                done: (catalog.data?.items.length ?? 0) > 0,
+                detail: 'Categories, dishes, prices and choices.',
+                href: '/dashboard/menu',
               },
               {
                 label: 'Invite your team',
@@ -494,6 +505,12 @@ function Shortcuts({
           href: '/dashboard/branches',
           icon: Store,
         },
+    {
+      label: '86 board',
+      detail: 'Mark dishes sold out with one tap',
+      href: '/dashboard/menu?tab=board',
+      icon: Ban,
+    },
     ...(canManageTeam
       ? [
           {

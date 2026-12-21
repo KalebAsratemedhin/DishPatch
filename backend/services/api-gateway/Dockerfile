@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Build context: the repository root.
 #   docker build -f backend/services/api-gateway/Dockerfile .
-# Same pattern as the other services (see backend/templates/service/Dockerfile), without Prisma.
+# Same pattern as the other services (e.g. merchant-service/Dockerfile), without Prisma.
 
 FROM node:24-alpine AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0

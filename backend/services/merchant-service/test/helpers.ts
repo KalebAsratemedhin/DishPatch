@@ -6,16 +6,23 @@ import {
   type OrgRole,
   type PlatformRole,
 } from '@dishpatch/contracts';
-import { buildApp, type AppDeps } from '../src/app.js';
-import { createOrganizationServices } from '../src/modules/organization/index.js';
+import { buildApp, createServices, type AppDeps } from '../src/app.js';
+import type { CatalogServices } from '../src/modules/catalog/index.js';
+import type { OrganizationServices } from '../src/modules/organization/index.js';
 import { createDb, type Db } from '../src/infra/db.js';
+import { createCloudinaryImages } from '../src/infra/images.js';
 
 export const token = 'test-internal-token-123';
 
 export interface TestContext {
   app: ReturnType<typeof buildApp>;
   /** The module's use cases, for testing business rules without HTTP. */
-  services: ReturnType<typeof createOrganizationServices>;
+  services: OrganizationServices;
+  catalog: CatalogServices;
+  /** The in-memory menu cache, by branch id. */
+  menuCache: Map<string, unknown>;
+  /** The clock menus use; set `clock.now` to move it (null: real time). */
+  clock: { now: Date | null };
   db: Db;
   emails: Email[];
   published: EventEnvelope[];
@@ -36,6 +43,8 @@ export function setup(databaseUrl = 'postgresql://unused@localhost:1/none'): Tes
     forgottenMemberships: [] as string[],
     unknownAddresses: new Set<string>(),
     limitedUsers: new Set<string>(),
+    menuCache: new Map<string, unknown>(),
+    clock: { now: null as Date | null },
   };
   const deps: AppDeps = {
     logger: createLogger({ service: 'test', level: 'silent' }),
@@ -74,15 +83,39 @@ export function setup(databaseUrl = 'postgresql://unused@localhost:1/none'): Tes
         void ctx.forgottenMemberships.push(`${userId}:${organizationId}`),
     },
     appUrl: 'http://app.test',
+    menuCache: {
+      read: async <T>(branchId: string, load: () => Promise<T>) => {
+        if (ctx.menuCache.has(branchId)) return ctx.menuCache.get(branchId) as T;
+        const value = await load();
+        // Through JSON, like Redis.
+        ctx.menuCache.set(branchId, JSON.parse(JSON.stringify(value)));
+        return value;
+      },
+      forget: async (branchIds) => void branchIds.forEach((id) => ctx.menuCache.delete(id)),
+    },
+    images: createCloudinaryImages(
+      { cloudName: 'demo', apiKey: '1234', apiSecret: 'secret' },
+      () => 1_700_000_000_000,
+    ),
+    now: () => ctx.clock.now ?? new Date(),
     devRoutes: true,
   };
-  return { ...ctx, app: buildApp(deps), services: createOrganizationServices(deps) };
+  const services = createServices(deps);
+  return {
+    ...ctx,
+    app: buildApp(deps, services),
+    services: services.organization,
+    catalog: services.catalog,
+  };
 }
 
 export async function resetDatabase(db: Db) {
   await db.$executeRawUnsafe(
     `TRUNCATE organization.organizations, organization.branches, organization.service_hours,
-       organization.memberships, organization.invitations, outbox_events, processed_events CASCADE`,
+       organization.memberships, organization.invitations, catalog.catalogs, catalog.categories,
+       catalog.items, catalog.modifier_groups, catalog.modifier_options,
+       catalog.item_modifier_groups, catalog.branch_item_states, outbox_events, processed_events
+       CASCADE`,
   );
 }
 

@@ -52,6 +52,9 @@ export const TAGS = [
   'Members',
   'Invitations',
   'ApiKeys',
+  'Catalog',
+  'MenuStates',
+  'PublicMenu',
 ] as const;
 
 /**

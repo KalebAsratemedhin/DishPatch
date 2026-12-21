@@ -12,6 +12,7 @@ import { membersRoutes } from './team/members.routes.js';
 import { createMembersService } from './team/members.service.js';
 
 export type { MembershipCache, OrganizationDeps } from './deps.js';
+export { createBranchDirectory, type BranchDirectory, type BranchInfo } from './directory.js';
 
 /** The organization module's use cases, for routes and (later) event consumers. */
 export function createOrganizationServices(deps: OrganizationDeps) {

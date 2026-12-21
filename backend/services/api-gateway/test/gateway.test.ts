@@ -180,6 +180,8 @@ describe('gateway authentication and tenant scope', () => {
     expect(res.status).toBe(200);
     expect(res.body.actor).toBeNull();
     expect((await api().get('/api/merchant/invitations/lookup/abc')).status).toBe(200);
+    expect((await api().get('/api/merchant/public/branches/abc/menu')).status).toBe(200);
+    expect((await api().post('/api/merchant/public/branches/abc/menu')).status).toBe(401);
   });
 
   it('ignores a stale token on public routes (e.g. refreshing)', async () => {
