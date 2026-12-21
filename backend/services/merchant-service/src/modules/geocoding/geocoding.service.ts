@@ -1,5 +1,5 @@
 import { AppError } from '@dishpatch/common';
-import type { GeocodeResult, GeoPoint } from '@dishpatch/contracts';
+import type { Address, GeocodeResult, GeoPoint } from '@dishpatch/contracts';
 import type { Geocoder } from '../../infra/geocoder.js';
 
 /** Caps each user's lookups: the public geocoder is shared by everyone. */
@@ -25,6 +25,9 @@ export function createGeocodingService({ geocoder, lookupLimiter }: GeocodingDep
   }
 
   return {
+    /** For other services (no per-user limit; the shared queue still throttles). */
+    geocode: (address: Address) => geocoder.geocode(address),
+
     async search(userId: string, query: string, language?: string): Promise<GeocodeResult[]> {
       await checkLimit(userId);
       return geocoder.search(query, { limit: 5, language });

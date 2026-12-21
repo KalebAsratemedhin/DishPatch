@@ -28,13 +28,7 @@ const ALL: OrgRole[] = ['org_owner', 'branch_manager', 'branch_staff'];
 
 const NAV: (NavItem & { roles: OrgRole[] })[] = [
   { label: 'Overview', icon: LayoutDashboard, href: '/dashboard', roles: ALL },
-  {
-    label: 'Orders',
-    icon: ClipboardList,
-    href: '/dashboard/orders',
-    comingIn: 'Phase 3',
-    roles: ALL,
-  },
+  { label: 'Orders', icon: ClipboardList, href: '/dashboard/orders', roles: ALL },
   { label: 'Menu', icon: UtensilsCrossed, href: '/dashboard/menu', roles: ALL },
   { label: 'Branches', icon: Store, href: '/dashboard/branches', roles: ALL },
   { label: 'Team', icon: Users, href: '/dashboard/team', roles: ['org_owner', 'branch_manager'] },

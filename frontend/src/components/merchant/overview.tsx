@@ -1,6 +1,6 @@
 'use client';
 
-import type { Branch } from '@dishpatch/contracts';
+import type { Branch, OrderStatus } from '@dishpatch/contracts';
 import {
   ArrowRight,
   Ban,
@@ -23,7 +23,6 @@ import type { ReactNode } from 'react';
 import { branchStatusNow, type BranchStatus } from '@/components/branches/hours';
 import { StatusPill } from '@/components/branches/status-pill';
 import { EmptyState } from '@/components/empty-state';
-import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -32,6 +31,7 @@ import { useSession } from '@/hooks/use-session';
 import { ORG_ROLE_LABELS } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 import { useGetCatalogQuery } from '@/store/api/catalog-api';
+import { useGetBoardQuery } from '@/store/api/orders-api';
 import { useListApiKeysQuery } from '@/store/api/identity-api';
 import {
   useListBranchesQuery,
@@ -216,7 +216,7 @@ export function Overview() {
         )}
       </div>
 
-      <OrderBoardPreview />
+      <OrderBoardPreview organizationId={org.id} branchId={org.branchId} />
     </div>
   );
 }
@@ -547,37 +547,59 @@ function Shortcuts({
   );
 }
 
-const BOARD_COLUMNS: { label: string; icon: LucideIcon }[] = [
-  { label: 'New', icon: Inbox },
-  { label: 'In the kitchen', icon: ChefHat },
-  { label: 'Ready for pickup', icon: PackageCheck },
-  { label: 'Out for delivery', icon: Bike },
+const BOARD_COLUMNS: { label: string; icon: LucideIcon; statuses: OrderStatus[] }[] = [
+  { label: 'New', icon: Inbox, statuses: ['received'] },
+  { label: 'In the kitchen', icon: ChefHat, statuses: ['accepted', 'preparing'] },
+  { label: 'Ready for pickup', icon: PackageCheck, statuses: ['ready_for_pickup'] },
+  { label: 'Out for delivery', icon: Bike, statuses: ['picked_up'] },
 ];
 
-/** The live order board arrives in Phase 3; this shows its shape without inventing orders. */
-function OrderBoardPreview() {
+/** Live counts per board column; the board itself is one click away. */
+function OrderBoardPreview({
+  organizationId,
+  branchId,
+}: {
+  organizationId: string;
+  branchId: string | null;
+}) {
+  const board = useGetBoardQuery({ organizationId, branchId }, { pollingInterval: 30_000 });
+  const orders = board.data ?? [];
   return (
     <SectionCard
       title="Live order board"
       description="Every order from every channel, from ticket to doorstep."
-      action={<Badge variant="primary">Coming in Phase 3</Badge>}
+      action={
+        <Link
+          href="/dashboard/orders"
+          className={buttonVariants({ variant: 'outline', size: 'sm' })}
+        >
+          Open the board <ArrowRight />
+        </Link>
+      }
     >
       <div className="grid gap-3 px-6 pb-6 sm:grid-cols-2 lg:grid-cols-4">
-        {BOARD_COLUMNS.map(({ label, icon: Icon }) => (
-          <div
-            key={label}
-            className="flex min-h-36 flex-col rounded-2xl border border-dashed bg-muted/30 p-4"
-          >
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <Icon className="size-4 text-muted-foreground" />
-              {label}
-            </div>
-            <div className="mt-auto grid gap-2 pt-4" aria-hidden="true">
-              <div className="h-2 w-3/4 rounded-full bg-foreground/6" />
-              <div className="h-2 w-1/2 rounded-full bg-foreground/6" />
-            </div>
-          </div>
-        ))}
+        {BOARD_COLUMNS.map(({ label, icon: Icon, statuses }) => {
+          const count = orders.filter((o) => statuses.includes(o.status)).length;
+          const urgent = statuses[0] === 'received' && count > 0;
+          return (
+            <Link
+              key={label}
+              href="/dashboard/orders"
+              className={cn(
+                'flex min-h-28 flex-col rounded-2xl border p-4 transition-colors hover:border-input-hover',
+                urgent ? 'border-primary/50 bg-primary/8' : 'bg-muted/30',
+              )}
+            >
+              <span className="flex items-center gap-2 text-sm font-medium">
+                <Icon className="size-4 text-muted-foreground" />
+                {label}
+              </span>
+              <span className="mt-auto pt-4 font-heading text-3xl font-semibold tabular-nums">
+                {board.isLoading ? <Skeleton className="h-8 w-10" /> : count}
+              </span>
+            </Link>
+          );
+        })}
       </div>
     </SectionCard>
   );

@@ -170,7 +170,7 @@ function ApiKeys() {
     <>
       <PageHeader
         title="API keys"
-        description="Let your own systems read branches and, from Phase 3, send orders."
+        description="Let your own systems read branches, and read or send orders."
         actions={<CreateKeyDialog />}
       />
       {keys.data?.length === 0 ? (

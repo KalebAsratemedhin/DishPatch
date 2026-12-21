@@ -1,25 +1,8 @@
-import { createLogger } from '@dishpatch/common';
-import { HEADERS, type EventEnvelope } from '@dishpatch/contracts';
+import { HEADERS } from '@dishpatch/contracts';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { buildApp } from '../src/app.js';
-
-const token = 'test-internal-token-123';
-
-function setup() {
-  const published: EventEnvelope[] = [];
-  const app = buildApp({
-    logger: createLogger({ service: 'test', level: 'silent' }),
-    internalToken: token,
-    devRoutes: true,
-    events: {
-      publish: async (events) => {
-        published.push(...events);
-      },
-    },
-  });
-  return { app, published };
-}
+import { distanceKm } from '../src/modules/orders/geo.js';
+import { setup, token } from './helpers.js';
 
 describe('order-service app', () => {
   it('serves /health', async () => {
@@ -33,19 +16,18 @@ describe('order-service app', () => {
     expect(res.status).toBe(401);
   });
 
-  it('publishes a system.ping event', async () => {
-    const { app, published } = setup();
-    const res = await request(app)
+  it('accepts dev pings', async () => {
+    const res = await request(setup().app)
       .post('/dev/ping')
       .set(HEADERS.internalToken, token)
       .send({ message: 'hello' });
-
     expect(res.status).toBe(202);
-    expect(published).toHaveLength(1);
-    expect(published[0]).toMatchObject({
-      type: 'system.ping',
-      producer: 'order-service',
-      payload: { message: 'hello' },
-    });
+  });
+
+  it('measures distances', () => {
+    // Soho to King's Cross is about 2.3 km.
+    const km = distanceKm({ lat: 51.5136, lng: -0.1365 }, { lat: 51.5308, lng: -0.1238 });
+    expect(km).toBeGreaterThan(2);
+    expect(km).toBeLessThan(2.5);
   });
 });

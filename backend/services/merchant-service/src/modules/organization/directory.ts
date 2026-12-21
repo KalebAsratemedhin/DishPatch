@@ -1,4 +1,4 @@
-import type { ServiceHours } from '@dishpatch/contracts';
+import type { GeoPoint, ServiceHours } from '@dishpatch/contracts';
 import type { Db } from '../../infra/db.js';
 import { toBranch } from './mappers.js';
 
@@ -10,6 +10,8 @@ export interface BranchInfo {
   timezone: string;
   active: boolean;
   serviceHours: ServiceHours;
+  location: GeoPoint;
+  deliveryRadiusKm: number;
 }
 
 /** Read-only branch lookups for other modules (they never query this module's tables). */
@@ -35,6 +37,8 @@ export function createBranchDirectory(db: Db): BranchDirectory {
         timezone: dto.timezone,
         active: dto.active,
         serviceHours: dto.serviceHours,
+        location: dto.location,
+        deliveryRadiusKm: dto.deliveryRadiusKm,
       };
     },
     async idsOf(organizationId) {

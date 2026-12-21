@@ -269,6 +269,8 @@ export interface PricedCartLine {
 
 /** order-service's view of a cart: priced from the live menu, with every problem listed. */
 export interface CartValidation {
+  /** The branch's organization (callers check it against their tenant). */
+  organizationId: string;
   valid: boolean;
   problems: CartProblem[];
   currency: string;

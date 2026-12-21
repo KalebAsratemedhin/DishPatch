@@ -52,6 +52,8 @@ async function proxy(req: NextRequest, { params }: { params: Promise<{ path?: st
   }
 
   const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
+  // Event streams (the live order board) stay open until the browser leaves: no timeout.
+  const streaming = req.headers.get('accept')?.includes('text/event-stream');
   let upstream: Response;
   try {
     upstream = await fetch(target, {
@@ -59,7 +61,7 @@ async function proxy(req: NextRequest, { params }: { params: Promise<{ path?: st
       headers,
       body: hasBody ? await req.arrayBuffer() : undefined,
       redirect: 'manual',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: streaming ? req.signal : AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch {
     return Response.json(

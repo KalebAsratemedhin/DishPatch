@@ -144,6 +144,7 @@ export function createMenuService({
       }
 
       return {
+        organizationId: menu.branch.organizationId,
         valid: problems.length === 0,
         problems,
         currency: menu.currency,

@@ -1,9 +1,11 @@
 import { idParam, NotFoundError } from '@dishpatch/common';
+import type { BranchLookup } from '@dishpatch/contracts';
 import { Router } from 'express';
+import type { BranchDirectory } from './directory.js';
 import type { MembersService } from './team/members.service.js';
 
 /** Called by the gateway (it never forwards /internal from outside). */
-export function internalRoutes(members: MembersService) {
+export function internalRoutes(members: MembersService, branches: BranchDirectory) {
   const router = Router();
 
   /** Scopes a request to an organization: the caller's role there. */
@@ -14,6 +16,22 @@ export function internalRoutes(members: MembersService) {
     );
     if (!membership) throw new NotFoundError('Not a member');
     res.json(membership);
+  });
+
+  /** A branch's tenant, place and reach, for other services (order-service). */
+  router.get('/branches/:id', async (req, res) => {
+    const branch = await branches.find(idParam(req.params.id, 'Branch not found'));
+    if (!branch) throw new NotFoundError('Branch not found');
+    const lookup: BranchLookup = {
+      id: branch.id,
+      organizationId: branch.organizationId,
+      name: branch.name,
+      timezone: branch.timezone,
+      active: branch.active,
+      location: branch.location,
+      deliveryRadiusKm: branch.deliveryRadiusKm,
+    };
+    res.json(lookup);
   });
 
   return router;

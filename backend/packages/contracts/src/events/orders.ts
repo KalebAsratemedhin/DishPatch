@@ -1,0 +1,91 @@
+import { z } from 'zod';
+import { addressSchema, geoPointSchema } from '../api/organization.js';
+import { FULFILLMENTS, ORDER_STATUSES } from '../api/orders.js';
+import { defineEvent } from '../envelope.js';
+
+const ref = {
+  orderId: z.string(),
+  organizationId: z.string(),
+  branchId: z.string(),
+  number: z.number().int(),
+};
+
+/** Everything downstream needs (logistics: where and when; insights: what and how much). */
+export const orderCreated = defineEvent(
+  'order.created',
+  1,
+  z.object({
+    ...ref,
+    channel: z.string(),
+    status: z.enum(ORDER_STATUSES),
+    fulfillment: z.enum(FULFILLMENTS),
+    customer: z.object({
+      name: z.string(),
+      phone: z.string().nullable(),
+      email: z.string().nullable(),
+    }),
+    deliveryAddress: addressSchema
+      .extend({ location: geoPointSchema, instructions: z.string().nullable() })
+      .nullable(),
+    items: z.array(
+      z.object({
+        itemId: z.string(),
+        name: z.string(),
+        quantity: z.number().int(),
+        lineTotalMinor: z.number().int(),
+      }),
+    ),
+    currency: z.string(),
+    subtotalMinor: z.number().int(),
+    totalMinor: z.number().int(),
+    prepTimeMinutes: z.number().int(),
+  }),
+);
+
+export const orderAccepted = defineEvent(
+  'order.accepted',
+  1,
+  z.object({
+    ...ref,
+    fulfillment: z.enum(FULFILLMENTS),
+    prepTimeMinutes: z.number().int(),
+    readyAt: z.string(),
+  }),
+);
+
+export const orderRejected = defineEvent(
+  'order.rejected',
+  1,
+  z.object({ ...ref, reason: z.string().nullable(), automatic: z.boolean() }),
+);
+
+/** Every transition, including the ones with their own event. */
+export const orderStatusChanged = defineEvent(
+  'order.status_changed',
+  1,
+  z.object({
+    ...ref,
+    from: z.enum(ORDER_STATUSES),
+    to: z.enum(ORDER_STATUSES),
+    reason: z.string().nullable(),
+  }),
+);
+
+export const orderReadyForPickup = defineEvent(
+  'order.ready_for_pickup',
+  1,
+  z.object({ ...ref, fulfillment: z.enum(FULFILLMENTS) }),
+);
+
+export const orderCancelled = defineEvent(
+  'order.cancelled',
+  1,
+  z.object({ ...ref, from: z.enum(ORDER_STATUSES), reason: z.string().nullable() }),
+);
+
+/** The kitchen changed its estimate (couriers should arrive later or sooner). */
+export const orderPrepTimeChanged = defineEvent(
+  'order.prep_time_changed',
+  1,
+  z.object({ ...ref, prepTimeMinutes: z.number().int(), readyAt: z.string() }),
+);

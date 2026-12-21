@@ -32,3 +32,124 @@ model ProcessedEvent {
   @@id([consumer, eventId])
   @@map("processed_events")
 }
+
+// ---------------------------------------------------------------------------------------------
+// Orders. Organizations, branches and menu items live in merchant-service: referenced by id.
+// ---------------------------------------------------------------------------------------------
+
+enum OrderStatus {
+  received
+  accepted
+  preparing
+  ready_for_pickup
+  picked_up
+  delivered
+  rejected
+  cancelled
+  failed
+}
+
+enum Fulfillment {
+  delivery
+  pickup
+}
+
+model Order {
+  id              String      @id @default(uuid()) @db.Uuid
+  organizationId  String      @map("organization_id") @db.Uuid
+  branchId        String      @map("branch_id") @db.Uuid
+  /// Per branch, counting up.
+  number          Int
+  /// web, app, phone or partner:<name>.
+  channel         String
+  status          OrderStatus
+  fulfillment     Fulfillment
+  customerName    String      @map("customer_name")
+  customerPhone   String?     @map("customer_phone")
+  customerEmail   String?     @map("customer_email")
+  /// Delivery address with location and instructions (null for pickup).
+  deliveryAddress Json?       @map("delivery_address")
+  notes           String?
+  currency        String
+  subtotalMinor   Int         @map("subtotal_minor")
+  totalMinor      Int         @map("total_minor")
+  prepTimeMinutes Int         @map("prep_time_minutes")
+  menuVersion     Int         @map("menu_version")
+  acceptBy        DateTime?   @map("accept_by") @db.Timestamptz
+  acceptedAt      DateTime?   @map("accepted_at") @db.Timestamptz
+  readyAt         DateTime?   @map("ready_at") @db.Timestamptz
+  /// The partner's own order id.
+  externalRef     String?     @map("external_ref")
+  /// De-duplicates retried submissions (Idempotency-Key, or a partner's order id).
+  idempotencyKey  String?     @map("idempotency_key")
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+
+  items   OrderItem[]
+  history OrderTransition[]
+
+  @@unique([branchId, number])
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([branchId, status])
+  @@index([status, acceptBy])
+  @@map("orders")
+}
+
+/// A line with its price as it was when the order was placed.
+model OrderItem {
+  id             String  @id @default(uuid()) @db.Uuid
+  orderId        String  @map("order_id") @db.Uuid
+  position       Int
+  itemId         String  @map("item_id") @db.Uuid
+  name           String
+  quantity       Int
+  unitPriceMinor Int     @map("unit_price_minor")
+  lineTotalMinor Int     @map("line_total_minor")
+  /// Chosen options: id, group name, name, price delta.
+  options        Json
+  notes          String?
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+/// Audit trail: every status change (and prep-time change), who made it and why.
+model OrderTransition {
+  id         String       @id @default(uuid()) @db.Uuid
+  orderId    String       @map("order_id") @db.Uuid
+  fromStatus OrderStatus? @map("from_status")
+  toStatus   OrderStatus  @map("to_status")
+  note       String?
+  /// user, api_key, customer or system.
+  actorKind  String       @map("actor_kind")
+  actorId    String?      @map("actor_id")
+  actorName  String?      @map("actor_name")
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_transitions")
+}
+
+/// How a branch takes orders. No row: the defaults.
+model BranchOrderSettings {
+  branchId             String   @id @map("branch_id") @db.Uuid
+  organizationId       String   @map("organization_id") @db.Uuid
+  autoAccept           Boolean  @default(false) @map("auto_accept")
+  acceptTimeoutMinutes Int      @default(5) @map("accept_timeout_minutes")
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("branch_order_settings")
+}
+
+/// The last order number used per branch.
+model OrderCounter {
+  branchId String @id @map("branch_id") @db.Uuid
+  last     Int
+
+  @@map("order_counters")
+}

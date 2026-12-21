@@ -1,6 +1,6 @@
 'use client';
 
-import { Clock, Store } from 'lucide-react';
+import { ClipboardList, Clock, Store } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/page-header';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { OrderSettingsForm } from '@/components/orders/order-settings-form';
 import { useActiveOrganization } from '@/hooks/use-organization';
 import { errorMessage, errorStatus } from '@/lib/api-error';
 import {
@@ -88,6 +89,9 @@ export function BranchSettings() {
           <TabsTrigger value="hours">
             <Clock /> Opening hours
           </TabsTrigger>
+          <TabsTrigger value="orders">
+            <ClipboardList /> Orders
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="details" className="mt-6 grid max-w-6xl gap-6">
           {canEdit ? (
@@ -149,6 +153,9 @@ export function BranchSettings() {
               toast.success('Opening hours saved');
             }}
           />
+        </TabsContent>
+        <TabsContent value="orders" className="mt-6">
+          <OrderSettingsForm branchId={b.id} canEdit={canEdit} />
         </TabsContent>
       </Tabs>
     </>

@@ -16,6 +16,8 @@ const PUBLIC_ROUTES: RouteRule[] = [
   { method: 'GET', path: /^\/merchant\/invitations\/lookup\/[^/]+$/ },
   // Branch menus, as customer channels see them.
   { method: 'GET', path: /^\/merchant\/public\/branches\/[^/]+\/menu$/ },
+  // The ordering API for restaurants' own websites and apps.
+  { method: 'POST', path: /^\/order\/public\/branches\/[^/]+\/orders$/ },
 ];
 
 /** Credential endpoints: rate-limited harder per IP (password guessing, email flooding). */
@@ -29,6 +31,8 @@ const API_KEY_ROUTES: Record<ApiKeyScope, RouteRule[]> = {
   'orders:write': [
     { method: 'POST', path: /^\/order\/orders(\/.*)?$/ },
     { method: 'PATCH', path: /^\/order\/orders\/.+$/ },
+    // Partner webhooks in the partner's own format.
+    { method: 'POST', path: /^\/order\/partners\/[^/]+\/orders$/ },
   ],
 };
 

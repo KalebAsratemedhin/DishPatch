@@ -55,6 +55,8 @@ export const TAGS = [
   'Catalog',
   'MenuStates',
   'PublicMenu',
+  'Orders',
+  'OrderSettings',
 ] as const;
 
 /**

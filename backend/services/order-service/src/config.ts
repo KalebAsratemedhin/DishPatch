@@ -11,6 +11,10 @@ export const config = loadConfig(
     DATABASE_URL: z.url(),
     REDIS_URL: z.url(),
     RABBITMQ_URL: z.url(),
+    /** merchant-service, for branches, menu prices and geocoding (its /internal endpoints). */
+    MERCHANT_SERVICE_URL: z.url().default('http://localhost:4002'),
+    /** How often unaccepted orders past their deadline are rejected. */
+    ORDER_TIMEOUT_SWEEP_SECONDS: z.coerce.number().int().positive().default(15),
   }),
 );
 

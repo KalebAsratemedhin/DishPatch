@@ -461,3 +461,52 @@ describe.skipIf(!databaseUrl)('catalog module (database)', () => {
     await menuOf('not-a-uuid').expect(404);
   });
 });
+
+describe.skipIf(!databaseUrl)('internal lookups for order-service (database)', () => {
+  const ctx = setup(databaseUrl ?? undefined);
+  const api = () => request(ctx.app);
+  const owner = user('Nadia');
+
+  beforeEach(() => resetDatabase(ctx.db));
+  afterAll(() => ctx.db.$disconnect());
+
+  it('describes a branch and geocodes addresses', async () => {
+    const org = await api().post('/organizations').set(as(owner)).send({ name: 'Noodle Bar' });
+    const branch = await api()
+      .post('/branches')
+      .set(as(owner, { id: org.body.id, role: 'org_owner' }))
+      .send({
+        name: 'Hackney',
+        address: { line1: 'Mare Street 1', city: 'London', country: 'United Kingdom' },
+        deliveryRadiusKm: 4,
+        timezone: 'Europe/London',
+      });
+    const lookup = await api()
+      .get(`/internal/branches/${branch.body.id}`)
+      .set(HEADERS.internalToken, token)
+      .expect(200);
+    expect(lookup.body).toEqual({
+      id: branch.body.id,
+      organizationId: org.body.id,
+      name: 'Hackney',
+      timezone: 'Europe/London',
+      active: true,
+      location: { lat: 51.5072, lng: -0.1276 },
+      deliveryRadiusKm: 4,
+    });
+
+    const found = await api()
+      .post('/internal/geocoding/geocode')
+      .set(HEADERS.internalToken, token)
+      .send({ line1: '1 Main St', city: 'London', country: 'United Kingdom' })
+      .expect(200);
+    expect(found.body.location).toEqual({ lat: 51.5072, lng: -0.1276 });
+    ctx.unknownAddresses.add('Nowhere 9');
+    const missing = await api()
+      .post('/internal/geocoding/geocode')
+      .set(HEADERS.internalToken, token)
+      .send({ line1: 'Nowhere 9', city: 'London', country: 'United Kingdom' })
+      .expect(200);
+    expect(missing.body.location).toBeNull();
+  });
+});
