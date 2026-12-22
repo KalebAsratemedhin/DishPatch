@@ -25,6 +25,17 @@ describe('order routes', () => {
   });
 });
 
+describe('tracking and webhook routes', () => {
+  it('opens tracking links and the email webhook, and nothing around them', () => {
+    expect(isPublicRoute('GET', '/logistics/public/tracking/abc')).toBe(true);
+    expect(isPublicRoute('GET', '/logistics/public/tracking/abc/stream')).toBe(true);
+    expect(isPublicRoute('GET', '/logistics/public/tracking')).toBe(false);
+    expect(isPublicRoute('PUT', '/logistics/public/tracking/abc')).toBe(false);
+    expect(isPublicRoute('POST', '/insights/public/webhooks/brevo/secret')).toBe(true);
+    expect(isPublicRoute('GET', '/insights/notifications')).toBe(false);
+  });
+});
+
 describe('streaming through the proxy', () => {
   let upstream: Server;
   let gateway: Server;

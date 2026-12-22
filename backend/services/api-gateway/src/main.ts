@@ -2,7 +2,7 @@ import { cacheKey, createRedis } from '@dishpatch/cache';
 import { createLogger, startServer } from '@dishpatch/common';
 import { buildApp } from './app.js';
 import { CREDENTIAL_ROUTES, PUBLIC_GEOCODING_ROUTES } from './auth/routes.js';
-import { createGatewayAuth } from './auth/lookups.js';
+import { createEntitlementsLookup, createGatewayAuth } from './auth/lookups.js';
 import { loadGatewayConfig, SERVICE, serviceTargets } from './config.js';
 import { clientIpResolver, rateLimiter } from './rate-limit.js';
 import { wakeServices } from './wake.js';
@@ -19,6 +19,13 @@ redis.on('error', (err) => logger.warn({ err: err.message }, 'Redis error'));
 
 const targets = serviceTargets(config);
 const clientIp = clientIpResolver(config.API_PROXY_SECRET);
+
+const entitlementsOf = createEntitlementsLookup({
+  redis,
+  logger,
+  internalToken: config.INTERNAL_API_TOKEN,
+  merchantUrl: targets.merchant,
+});
 
 const app = buildApp({
   logger,
@@ -67,7 +74,12 @@ const app = buildApp({
   afterAuth: [
     rateLimiter({
       redis,
-      limitPerMinute: config.RATE_LIMIT_PER_API_KEY_PER_MINUTE,
+      // By plan; the configured limit when the plan can't be looked up.
+      limitPerMinute: async (res) => {
+        const actor = res.locals.actor;
+        const plan = actor?.kind === 'api_key' ? await entitlementsOf(actor.organization.id) : null;
+        return plan?.apiRequestsPerMinute ?? config.RATE_LIMIT_PER_API_KEY_PER_MINUTE;
+      },
       key: (_req, res) =>
         res.locals.actor?.kind === 'api_key'
           ? cacheKey('gateway', 'rate', 'key', res.locals.actor.apiKeyId)

@@ -7,6 +7,7 @@ import {
   CreditCard,
   KeyRound,
   LayoutDashboard,
+  Mail,
   Settings,
   Store,
   Users,
@@ -15,6 +16,8 @@ import {
 import { useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
 import { AccountMenu } from '@/components/account-menu';
+import { OverdueNotice } from '@/components/billing/overdue-notice';
+import { NotificationBell } from '@/components/notifications/notification-bell';
 import { AppShell, type NavItem } from '@/components/app-shell';
 import { RequireSession } from '@/components/auth/guards';
 import { FullPageMessage, FullPageSpinner } from '@dishpatch/ui/components/full-page-status';
@@ -39,14 +42,14 @@ const NAV: (NavItem & { roles: OrgRole[] })[] = [
     comingIn: 'Phase 8',
     roles: ['org_owner', 'branch_manager'],
   },
+  { label: 'Billing', icon: CreditCard, href: '/dashboard/billing', roles: ['org_owner'] },
+  { label: 'Settings', icon: Settings, href: '/dashboard/settings', roles: ['org_owner'] },
   {
-    label: 'Billing',
-    icon: CreditCard,
-    href: '/dashboard/billing',
-    comingIn: 'Phase 7',
+    label: 'Customer emails',
+    icon: Mail,
+    href: '/dashboard/customer-emails',
     roles: ['org_owner'],
   },
-  { label: 'Settings', icon: Settings, href: '/dashboard/settings', roles: ['org_owner'] },
   { label: 'API keys', icon: KeyRound, href: '/dashboard/api-keys', roles: ['org_owner'] },
 ];
 
@@ -82,8 +85,20 @@ function WithOrganization({ children }: { children: ReactNode }) {
       area="Merchant"
       nav={nav}
       context={<OrganizationSwitcher />}
-      account={<AccountMenu />}
-      banner={<VerifyEmailNotice />}
+      account={
+        <div className="flex items-center gap-1">
+          <div className="min-w-0 flex-1">
+            <AccountMenu />
+          </div>
+          <NotificationBell key={active.id} feed={{ organizationId: active.id }} />
+        </div>
+      }
+      banner={
+        <>
+          <VerifyEmailNotice />
+          {active.role === 'org_owner' && <OverdueNotice organizationId={active.id} />}
+        </>
+      }
     >
       {/* Re-mount pages when switching organizations, so no state carries over. */}
       <div key={active.id}>{children}</div>

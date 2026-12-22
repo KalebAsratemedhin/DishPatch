@@ -27,6 +27,7 @@ export const toZone = (zone: ZoneRow): Zone => ({
   radiusKm: zone.radiusKm,
   timezone: zone.timezone,
   active: zone.active,
+  surchargeMinor: zone.surchargeMinor,
 });
 
 const toDocument = (doc: DocumentRow): CourierDocument => ({

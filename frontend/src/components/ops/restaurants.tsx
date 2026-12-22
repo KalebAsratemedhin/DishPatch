@@ -1,5 +1,7 @@
 'use client';
 
+import { PLANS } from '@dishpatch/contracts';
+import { Badge } from '@dishpatch/ui/components/badge';
 import { RequirePlatformRole } from '@/components/auth/guards';
 import { FullPageMessage, FullPageSpinner } from '@dishpatch/ui/components/full-page-status';
 import { PageHeader } from '@/components/page-header';
@@ -34,6 +36,7 @@ function List() {
         <TableHeader>
           <TableRow>
             <TableHead>Organization</TableHead>
+            <TableHead>Plan</TableHead>
             <TableHead>Branches</TableHead>
             <TableHead>Members</TableHead>
             <TableHead className="hidden sm:table-cell">Joined</TableHead>
@@ -43,6 +46,16 @@ function List() {
           {organizations.data?.map((org) => (
             <TableRow key={org.id}>
               <TableCell className="font-medium">{org.name}</TableCell>
+              <TableCell>
+                <span className="flex flex-wrap items-center gap-2">
+                  {PLANS[org.plan].name}
+                  {org.billingStatus !== 'active' && (
+                    <Badge variant={org.billingStatus === 'unpaid' ? 'destructive' : 'warning'}>
+                      {org.billingStatus === 'unpaid' ? 'Unpaid' : 'Past due'}
+                    </Badge>
+                  )}
+                </span>
+              </TableCell>
               <TableCell>{org.branchCount}</TableCell>
               <TableCell>{org.memberCount}</TableCell>
               <TableCell className="hidden text-muted-foreground sm:table-cell">

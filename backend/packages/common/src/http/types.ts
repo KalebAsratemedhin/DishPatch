@@ -6,6 +6,8 @@ declare global {
     interface Request {
       /** The caller, from the gateway's signed actor header. Absent on public routes. */
       actor?: Actor;
+      /** The unparsed body, on the app's `rawBodyPaths` only. */
+      rawBody?: Buffer;
     }
   }
 }

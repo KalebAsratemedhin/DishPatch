@@ -216,6 +216,8 @@ export interface OrderDelivery {
   dropoffEtaAt: string | null;
   /** No courier found in time; dispatch keeps trying. */
   unassignable: boolean;
+  /** For the customer's tracking page (/track/<token>). */
+  trackingToken: string | null;
 }
 
 export type OrderActorKind = 'user' | 'api_key' | 'customer' | 'system';
@@ -306,6 +308,8 @@ export interface CustomerOrder {
   createdAt: string;
   /** Status changes in order; `reason` only for rejections, cancellations and failures. */
   timeline: { status: OrderStatus; at: string; reason: string | null }[];
+  /** Delivery orders under way: opens the live tracking page (/track/<token>). */
+  trackingToken: string | null;
   /** The customer's review of this order, if they left one. */
   review: OrderReview | null;
   /** Whether it can be reviewed (or the review changed): delivered or collected. */

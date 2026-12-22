@@ -7,6 +7,7 @@ import {
   deliveryPickedUp,
   deliveryStatusChanged,
   deliveryUnassignable,
+  etaUpdated,
   type EventEnvelope,
 } from '@dishpatch/contracts';
 import request from 'supertest';
@@ -87,7 +88,7 @@ describe.skipIf(!databaseUrl)('delivery orders follow dispatch (database)', () =
 
     const created = createEvent(
       deliveryCreated,
-      { ...ref(id), zoneId: null, readyAt: new Date().toISOString() },
+      { ...ref(id), zoneId: null, readyAt: new Date().toISOString(), trackingToken: 'link-1' },
       meta,
     );
     await deliver(created);
@@ -95,7 +96,15 @@ describe.skipIf(!databaseUrl)('delivery orders follow dispatch (database)', () =
     expect((await order(id)).delivery).toMatchObject({
       status: 'pending_assignment',
       courier: null,
+      trackingToken: 'link-1',
     });
+
+    // The live ETA, recalculated on the way.
+    const eta = new Date(Date.now() + 25 * 60_000).toISOString();
+    await deliver(
+      createEvent(etaUpdated, { ...ref(id), pickupEtaAt: null, dropoffEtaAt: eta }, meta),
+    );
+    expect((await order(id)).delivery.dropoffEtaAt).toBe(eta);
 
     // Nobody in time: the restaurant sees it.
     await deliver(
@@ -143,6 +152,7 @@ describe.skipIf(!databaseUrl)('delivery orders follow dispatch (database)', () =
       pickupEtaAt: pickupEta,
       dropoffEtaAt: null,
       unassignable: false,
+      trackingToken: 'link-1',
     });
 
     // The courier has it: staff can't mark it picked up or delivered by hand.

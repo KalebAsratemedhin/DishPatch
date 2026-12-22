@@ -1,6 +1,6 @@
 'use client';
 
-import { zoneBody, type Zone } from '@dishpatch/contracts';
+import { BILLING_CURRENCY, zoneBody, type Zone } from '@dishpatch/contracts';
 import { Badge } from '@dishpatch/ui/components/badge';
 import { Button } from '@dishpatch/ui/components/button';
 import {
@@ -18,6 +18,7 @@ import { SearchSelect } from '@dishpatch/ui/components/search-select';
 import { Switch } from '@dishpatch/ui/components/switch';
 import { errorMessage } from '@dishpatch/ui/lib/api-error';
 import { validate, type FieldErrors } from '@dishpatch/ui/lib/form';
+import { formatMoney, parseMoney, toAmount } from '@dishpatch/ui/lib/money';
 import { CalendarDays, MapPinned, Pencil, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState, type FormEvent } from 'react';
@@ -65,6 +66,11 @@ export function ZonesPage() {
                   <p className="text-sm text-muted-foreground">
                     {z.city} · {z.radiusKm} km · {z.timezone.replaceAll('_', ' ')}
                   </p>
+                  {z.surchargeMinor > 0 && (
+                    <p className="text-sm text-muted-foreground">
+                      {formatMoney(z.surchargeMinor, BILLING_CURRENCY)} surcharge per delivery
+                    </p>
+                  )}
                 </div>
                 <Badge variant={z.active ? 'success' : 'neutral'}>
                   {z.active ? 'Open' : 'Closed'}
@@ -105,6 +111,7 @@ function ZoneDialog({ zone, onClose }: { zone?: Zone; onClose: () => void }) {
     radiusKm: String(zone?.radiusKm ?? 5),
     timezone: zone?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     active: zone?.active ?? true,
+    surcharge: zone?.surchargeMinor ? toAmount(zone.surchargeMinor, BILLING_CURRENCY) : '',
   });
   const [focusKey, setFocusKey] = useState(0);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -120,7 +127,13 @@ function ZoneDialog({ zone, onClose }: { zone?: Zone; onClose: () => void }) {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    const result = validate(zoneBody, { ...values, radiusKm: Number(values.radiusKm) });
+    const { surcharge, ...rest } = values;
+    const result = validate(zoneBody, {
+      ...rest,
+      radiusKm: Number(values.radiusKm),
+      // Not an amount: NaN, which the check below refuses.
+      surchargeMinor: surcharge.trim() ? (parseMoney(surcharge, BILLING_CURRENCY) ?? NaN) : 0,
+    });
     setErrors(result.errors ?? {});
     setFormError(null);
     if (!result.data) return;
@@ -202,6 +215,21 @@ function ZoneDialog({ zone, onClose }: { zone?: Zone; onClose: () => void }) {
               />
             </Field>
           </div>
+          <Field
+            id="zone-surcharge"
+            label="Surcharge per delivery (USD)"
+            hint="Added to restaurants’ invoices for deliveries in this zone."
+            error={errors.surchargeMinor && 'Enter an amount up to $100, or leave it empty'}
+          >
+            <Input
+              id="zone-surcharge"
+              inputMode="decimal"
+              placeholder="0.00"
+              value={values.surcharge}
+              onChange={(e) => setValues((v) => ({ ...v, surcharge: e.target.value }))}
+              {...invalid('zone-surcharge', errors.surchargeMinor)}
+            />
+          </Field>
           <label className="flex items-center justify-between gap-3 rounded-2xl bg-muted/40 p-3">
             <span>
               <span className="block font-medium">Open to new couriers</span>

@@ -44,8 +44,12 @@ export function createBranchesService({
   events,
   geocoder,
   logger,
+  billing,
   onBranchChanged,
-}: Pick<OrganizationDeps, 'db' | 'events' | 'geocoder' | 'logger' | 'onBranchChanged'>) {
+}: Pick<
+  OrganizationDeps,
+  'db' | 'events' | 'geocoder' | 'logger' | 'billing' | 'onBranchChanged'
+>) {
   /**
    * A branch of the tenant's organization. Branches of other organizations are reported as not
    * found (their existence is not revealed); other branches of the same organization as forbidden.
@@ -109,6 +113,9 @@ export function createBranchesService({
       const organizationId = tenant.organization.id;
 
       const branch = await db.$transaction(async (tx) => {
+        await billing.assertRoomFor(tx, organizationId, 'branches', () =>
+          tx.branch.count({ where: { organizationId } }),
+        );
         const created = await tx.branch.create({
           data: {
             organizationId,

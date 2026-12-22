@@ -85,7 +85,13 @@ describe.skipIf(!databaseUrl)('organization module (database)', () => {
     ]);
     const outbox = await ctx.db.outboxEvent.findMany({ orderBy: { createdAt: 'asc' } });
     expect(outbox.map((e) => e.eventType).sort()).toEqual(
-      ['branch.created', 'branch.created', 'membership.changed', 'organization.created'].sort(),
+      [
+        'branch.created',
+        'branch.created',
+        'membership.changed',
+        'organization.created',
+        'subscription.created',
+      ].sort(),
     );
   });
 

@@ -8,7 +8,7 @@ generator client {
 datasource db {
   provider = "postgresql"
   // One Postgres schema per module (public holds the outbox and processed events).
-  schemas  = ["public", "organization", "catalog"]
+  schemas  = ["public", "organization", "catalog", "billing"]
 }
 
 /// Transactional outbox: events written with the change that produced them, published by the relay.
@@ -286,4 +286,180 @@ model BranchItemState {
   @@index([organizationId])
   @@map("branch_item_states")
   @@schema("catalog")
+}
+
+// ---------------------------------------------------------------------------------------------
+// billing module: plan, usage ledger, invoices and payments per organization
+// Money is in cents of USD (BILLING_CURRENCY). Organizations and branches by id only.
+// ---------------------------------------------------------------------------------------------
+
+enum SubscriptionStatus {
+  active
+  past_due
+  unpaid
+
+  @@map("subscription_status")
+  @@schema("billing")
+}
+
+enum InvoiceStatus {
+  open
+  paid
+
+  @@map("invoice_status")
+  @@schema("billing")
+}
+
+enum PaymentStatus {
+  pending
+  succeeded
+  failed
+
+  @@map("payment_status")
+  @@schema("billing")
+}
+
+/// One per organization: its plan now, the running period, and the card on file.
+model Subscription {
+  organizationId   String             @id @map("organization_id") @db.Uuid
+  /// PlanId (contracts).
+  plan             String
+  /// A downgrade waiting for the period to end.
+  pendingPlan      String?            @map("pending_plan")
+  status           SubscriptionStatus @default(active)
+  /// The calendar month (UTC) not invoiced yet.
+  periodStart      DateTime           @map("period_start") @db.Timestamptz
+  periodEnd        DateTime           @map("period_end") @db.Timestamptz
+  stripeCustomerId String?            @unique @map("stripe_customer_id")
+  /// Stripe's payment method id; card numbers never reach us.
+  paymentMethodId  String?            @map("payment_method_id")
+  cardBrand        String?            @map("card_brand")
+  cardLast4        String?            @map("card_last4")
+  cardExpMonth     Int?               @map("card_exp_month")
+  cardExpYear      Int?               @map("card_exp_year")
+  /// When the card last changed: older checkouts reported late are ignored.
+  cardChangedAt    DateTime?          @map("card_changed_at") @db.Timestamptz
+  createdAt        DateTime           @map("created_at") @db.Timestamptz
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz
+
+  planPeriods PlanPeriod[]
+
+  @@index([periodEnd])
+  @@map("subscriptions")
+  @@schema("billing")
+}
+
+/// Which plan was in force when, at the price agreed then.
+model PlanPeriod {
+  id                 String    @id @default(uuid()) @db.Uuid
+  organizationId     String    @map("organization_id") @db.Uuid
+  plan               String
+  priceMinor         Int       @map("price_minor")
+  includedDeliveries Int       @map("included_deliveries")
+  deliveryFeeMinor   Int       @map("delivery_fee_minor")
+  startsAt           DateTime  @map("starts_at") @db.Timestamptz
+  /// Null: still in force.
+  endsAt             DateTime? @map("ends_at") @db.Timestamptz
+
+  subscription Subscription @relation(fields: [organizationId], references: [organizationId], onDelete: Cascade)
+
+  @@index([organizationId, startsAt])
+  @@map("plan_periods")
+  @@schema("billing")
+}
+
+/// The usage ledger: one row per completed delivery, priced when it was completed.
+model UsageRecord {
+  deliveryId             String   @id @map("delivery_id") @db.Uuid
+  organizationId         String   @map("organization_id") @db.Uuid
+  branchId               String   @map("branch_id") @db.Uuid
+  orderId                String   @map("order_id") @db.Uuid
+  completedAt            DateTime @map("completed_at") @db.Timestamptz
+  distanceKm             Float    @map("distance_km")
+  plan                   String
+  feeMinor               Int      @map("fee_minor")
+  /// Started kilometres beyond the free distance.
+  extraKm                Int      @map("extra_km")
+  distanceSurchargeMinor Int      @map("distance_surcharge_minor")
+  zoneName               String?  @map("zone_name")
+  zoneSurchargeMinor     Int      @map("zone_surcharge_minor")
+  /// Null until invoiced.
+  invoiceId              String?  @map("invoice_id") @db.Uuid
+
+  invoice Invoice? @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, invoiceId, completedAt])
+  @@index([invoiceId])
+  @@map("usage_records")
+  @@schema("billing")
+}
+
+model Invoice {
+  id                String        @id @default(uuid()) @db.Uuid
+  /// Printed as DP-000042.
+  number            Int           @unique @default(autoincrement())
+  organizationId    String        @map("organization_id") @db.Uuid
+  /// The organization's name when it was issued.
+  billedTo          String        @map("billed_to")
+  status            InvoiceStatus @default(open)
+  periodStart       DateTime      @map("period_start") @db.Timestamptz
+  periodEnd         DateTime      @map("period_end") @db.Timestamptz
+  currency          String
+  totalMinor        Int           @map("total_minor")
+  issuedAt          DateTime      @map("issued_at") @db.Timestamptz
+  paidAt            DateTime?     @map("paid_at") @db.Timestamptz
+  /// Failed payment attempts.
+  failures          Int           @default(0)
+  /// When to charge the card next; null: no more automatic tries.
+  nextAttemptAt     DateTime?     @map("next_attempt_at") @db.Timestamptz
+  /// A Stripe Checkout page opened to pay it by hand.
+  checkoutSessionId String?       @map("checkout_session_id")
+  checkoutAt        DateTime?     @map("checkout_at") @db.Timestamptz
+
+  lines    InvoiceLine[]
+  usage    UsageRecord[]
+  payments Payment[]
+
+  @@unique([organizationId, periodStart])
+  @@index([status, nextAttemptAt])
+  @@map("invoices")
+  @@schema("billing")
+}
+
+model InvoiceLine {
+  id          String @id @default(uuid()) @db.Uuid
+  invoiceId   String @map("invoice_id") @db.Uuid
+  position    Int
+  /// InvoiceLineKind (contracts).
+  kind        String
+  description String
+  quantity    Int
+  unitMinor   Int    @map("unit_minor")
+  amountMinor Int    @map("amount_minor")
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@unique([invoiceId, position])
+  @@map("invoice_lines")
+  @@schema("billing")
+}
+
+/// One try at paying an invoice. Its id is the idempotency key, so a retry never charges twice.
+model Payment {
+  id              String        @id @default(uuid()) @db.Uuid
+  invoiceId       String        @map("invoice_id") @db.Uuid
+  status          PaymentStatus @default(pending)
+  /// The card charged; null when there was none.
+  paymentMethodId String?       @map("payment_method_id")
+  /// e.g. "Visa •••• 4242"
+  card            String?
+  intentId        String?       @unique @map("intent_id")
+  error           String?
+  createdAt       DateTime      @map("created_at") @db.Timestamptz
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId, createdAt])
+  @@map("payments")
+  @@schema("billing")
 }

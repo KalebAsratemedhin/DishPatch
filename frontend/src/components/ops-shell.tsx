@@ -4,6 +4,7 @@ import { Bike, CalendarClock, LayoutDashboard, MapPinned, Route, Store } from 'l
 import type { ReactNode } from 'react';
 import { AccountMenu } from '@/components/account-menu';
 import { AppShell, type NavItem } from '@/components/app-shell';
+import { NotificationBell } from '@/components/notifications/notification-bell';
 import { RequirePlatformRole, RequireSession } from '@/components/auth/guards';
 import { useSession } from '@/hooks/use-session';
 
@@ -22,7 +23,14 @@ function Shell({ children }: { children: ReactNode }) {
     <AppShell
       area="Ops console"
       nav={user?.platformRole === 'platform_admin' ? [...nav, ...adminNav] : nav}
-      account={<AccountMenu />}
+      account={
+        <div className="flex items-center gap-1">
+          <div className="min-w-0 flex-1">
+            <AccountMenu />
+          </div>
+          <NotificationBell feed="ops" />
+        </div>
+      }
     >
       {children}
     </AppShell>

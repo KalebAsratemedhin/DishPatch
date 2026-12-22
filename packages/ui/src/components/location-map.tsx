@@ -4,24 +4,11 @@ import 'leaflet/dist/leaflet.css';
 import type { GeoPoint } from '@dishpatch/contracts';
 import type * as Leaflet from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
+import { ATTRIBUTION, PIN_HTML, prefersReducedMotion, TILE_URL } from '../lib/map';
 import { cn } from '../lib/utils';
 
-/** Public OpenStreetMap tiles (their usage policy requires this attribution). */
-const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors';
 const WORLD: [number, number] = [25, 10];
 const STREET_ZOOM = 17;
-
-/** The brand's map pin: a terracotta marker with a bowl, like the logo. */
-const PIN_HTML = `<svg viewBox="0 0 32 40" width="40" height="50" aria-hidden="true">
-  <path d="M16 1C8 1 1.5 7.3 1.5 15.2 1.5 26 16 39 16 39s14.5-13 14.5-23.8C30.5 7.3 24 1 16 1Z" fill="#b84a2b" stroke="#fff" stroke-width="2"/>
-  <path d="M9.5 14.5h13a6.5 6.5 0 0 1-13 0Z" fill="#fff"/>
-  <path d="M13 12c0-1.2 1.2-1.4 1.2-2.6M17.6 12c0-1.2 1.2-1.4 1.2-2.6" stroke="#fff" stroke-width="1.4" stroke-linecap="round" fill="none"/>
-</svg>`;
-
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 interface MapState {
   L: typeof Leaflet;

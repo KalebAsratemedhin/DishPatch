@@ -49,7 +49,7 @@ const groupInclude = { options: true } as const;
  * catalog to a new version, and drops the cached menus of every branch.
  */
 export function createCatalogService(deps: CatalogDeps) {
-  const { db, events, images } = deps;
+  const { db, events, images, billing } = deps;
   const forget = forgetMenus(deps);
 
   /**
@@ -281,6 +281,10 @@ export function createCatalogService(deps: CatalogDeps) {
       return commit(tenant, async (tx) => {
         await loadCategory(tx, tenant, input.categoryId);
         const groupIds = await checkGroups(tx, tenant, input.modifierGroupIds);
+        const organizationId = tenant.organization.id;
+        await billing.assertRoomFor(tx, organizationId, 'menuItems', () =>
+          tx.menuItem.count({ where: { organizationId } }),
+        );
         const item = await tx.menuItem.create({
           data: {
             organizationId: tenant.organization.id,

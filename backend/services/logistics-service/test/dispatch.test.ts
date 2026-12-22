@@ -4,12 +4,13 @@ import {
   type GeoPoint,
   type orderAccepted,
 } from '@dishpatch/contracts';
+import type { AddressInfo } from 'node:net';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import type { z } from 'zod';
 import { addToOutbox } from '../src/infra/events.js';
 import { scoreCandidate } from '../src/modules/dispatch/scoring.js';
-import { asOps, asUser, outboxTypes, resetDatabase, setup } from './helpers.js';
+import { asOps, asUser, outboxTypes, resetDatabase, setup, token } from './helpers.js';
 
 const databaseUrl = inject('databaseUrl');
 
@@ -94,6 +95,7 @@ describe.skipIf(!databaseUrl)('dispatch (database)', () => {
         center: RESTAURANT,
         radiusKm: 5,
         timezone: 'Europe/London',
+        surchargeMinor: 150,
       })
       .expect(201);
     zoneId = zone.body.id;
@@ -277,6 +279,8 @@ describe.skipIf(!databaseUrl)('dispatch (database)', () => {
       courierName: 'Ada',
       hasProof: true,
       durationSeconds: 18 * 60,
+      zoneName: 'Soho',
+      zoneSurchargeMinor: 150,
     });
     expect(
       (await events('delivery.status_changed')).map((e) => (e.payload as { to: string }).to),
@@ -435,6 +439,133 @@ describe.skipIf(!databaseUrl)('dispatch (database)', () => {
     await ctx.db.courier.update({ where: { id: ada.id }, data: { availability: 'offline' } });
     await api().put('/courier/location').set(ada.as).send({ lat: 51.51, lng: -0.13 }).expect(409);
     await api().put('/courier/location').set(ada.as).send({ lat: 95, lng: 0 }).expect(400);
+  });
+
+  describe('tracking links', () => {
+    const tokenOf = async (deliveryId: string) =>
+      (await ctx.db.delivery.findUniqueOrThrow({ where: { id: deliveryId } })).trackingToken!;
+    // What the gateway sends for someone who isn't signed in.
+    const PUBLIC = { 'x-internal-token': token };
+    const follow = (link: string) => api().get(`/public/tracking/${link}`).set(PUBLIC);
+    const share = (as: Record<string, string>, at: GeoPoint) =>
+      api().put('/courier/location').set(as).send(at).expect(204);
+
+    async function assigned() {
+      const ada = await courier('Ada Lovelace', { lat: 51.52, lng: -0.13 });
+      const { deliveryId } = await acceptOrder(1, 15);
+      ctx.clock.now = minutes(4);
+      await ctx.dispatch.tick();
+      const { offer } = (await work(ada.as)).body;
+      await api().post(`/courier/offers/${offer.id}/accept`).set(ada.as).expect(200);
+      return { ada, deliveryId, link: await tokenOf(deliveryId) };
+    }
+
+    it('show the delivery and its courier, and nothing private', async () => {
+      const { deliveryId: waiting } = await acceptOrder(9, 60);
+      const before = (await follow(await tokenOf(waiting)).expect(200)).body;
+      expect(before).toMatchObject({ status: 'pending_assignment', courier: null, position: null });
+      const [created] = await events('delivery.created');
+      expect(created!.payload).toMatchObject({ trackingToken: await tokenOf(waiting) });
+
+      const { ada, deliveryId, link } = await assigned();
+      expect(link.length).toBeGreaterThanOrEqual(32);
+      await share(ada.as, { lat: 51.517, lng: -0.134 });
+      const res = await follow(link).expect(200);
+      expect(res.body).toMatchObject({
+        orderNumber: 1,
+        restaurant: { name: 'Pasta Place', phone: '+44 20 0000 0000' },
+        status: 'assigned',
+        courier: { name: 'Ada', vehicle: 'bicycle' },
+        position: { lat: 51.517, lng: -0.134 },
+      });
+      for (const secret of ['Lovelace', '7700', 'Camden', 'Cara', 'Ring twice', deliveryId]) {
+        expect(JSON.stringify(res.body)).not.toContain(secret);
+      }
+
+      // Unassigned: neither the courier nor their steps show any more.
+      await api().post(`/ops/deliveries/${deliveryId}/unassign`).set(ops).expect(200);
+      const back = (await follow(link).expect(200)).body;
+      expect(back).toMatchObject({ courier: null, position: null });
+      expect(back.timeline).toHaveLength(1);
+
+      await follow('nope').expect(404);
+      ctx.clock.now = minutes(15 + 24 * 60 + 1);
+      expect((await follow(link).expect(410)).body.error.code).toBe('TRACKING_EXPIRED');
+    });
+
+    it('stop showing where the courier is once the order is delivered', async () => {
+      const { ada, deliveryId, link } = await assigned();
+      const step = (path: string, body = {}) =>
+        api().post(`/courier/deliveries/${deliveryId}/${path}`).set(ada.as).send(body).expect(200);
+      await step('picked-up');
+      await share(ada.as, { lat: 51.53, lng: -0.139 });
+      expect((await follow(link)).body.position).not.toBeNull();
+      await step('complete', {
+        proof: {
+          publicId: `dishpatch/deliveries/${deliveryId}/door`,
+          format: 'jpg',
+          resourceType: 'image',
+        },
+      });
+      await share(ada.as, { lat: 51.6, lng: -0.2 });
+      const done = (await follow(link).expect(200)).body;
+      expect(done).toMatchObject({ status: 'delivered', position: null });
+      await ctx.tracking.flush();
+      const trail = await api().get(`/ops/deliveries/${deliveryId}/trail`).set(ops).expect(200);
+      expect(trail.body.points).toMatchObject([{ lat: 51.53, lng: -0.139 }]);
+      await api().get(`/ops/deliveries/${deliveryId}/trail`).set(ada.as).expect(403);
+    });
+
+    it('recalculate the ETA from where the courier is', async () => {
+      const { ada, deliveryId } = await assigned();
+      ctx.routing.seconds = 600; // 16 minutes by bicycle
+      ctx.clock.now = minutes(20);
+      await share(ada.as, { lat: 51.517, lng: -0.134 });
+      await ctx.tracking.settle();
+      const d = await ctx.db.delivery.findUniqueOrThrow({ where: { id: deliveryId } });
+      expect(d.pickupEtaAt).toEqual(minutes(36));
+      expect(d.dropoffEtaAt).toEqual(minutes(52));
+      expect(await events('eta.updated')).toHaveLength(1);
+
+      // Too soon, then too small a change: nothing new.
+      ctx.routing.seconds = 60;
+      ctx.clock.now = new Date(minutes(20).getTime() + 10_000);
+      await share(ada.as, { lat: 51.516, lng: -0.134 });
+      ctx.routing.seconds = 600;
+      ctx.clock.now = new Date(minutes(20).getTime() + 40_000);
+      await share(ada.as, { lat: 51.516, lng: -0.134 });
+      await ctx.tracking.settle();
+      expect(await events('eta.updated')).toHaveLength(1);
+    });
+
+    it('stream positions and changes as they happen', async () => {
+      const { ada, deliveryId, link } = await assigned();
+      const server = ctx.app.listen(0);
+      const stop = new AbortController();
+      try {
+        const { port } = server.address() as AddressInfo;
+        const url = `http://127.0.0.1:${port}/public/tracking`;
+        expect((await fetch(`${url}/nope/stream`, { headers: PUBLIC })).status).toBe(404);
+        const res = await fetch(`${url}/${link}/stream`, { headers: PUBLIC, signal: stop.signal });
+        const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+        let text = '';
+        const until = async (part: string) => {
+          while (!text.includes(part)) {
+            const { value, done } = await reader.read();
+            if (done) throw new Error(`stream ended before ${part}`);
+            text += value;
+          }
+        };
+        await until('"status":"assigned"');
+        await share(ada.as, { lat: 51.5151, lng: -0.1333 });
+        await until('event: position\ndata: {"lat":51.5151,"lng":-0.1333');
+        await api().post(`/courier/deliveries/${deliveryId}/picked-up`).set(ada.as).expect(200);
+        await until('"status":"picked_up"');
+      } finally {
+        stop.abort();
+        server.close();
+      }
+    });
   });
 
   it('keeps dispatch settings that ops can tune', async () => {

@@ -7,7 +7,7 @@ import { FullPageMessage, FullPageSpinner } from '@dishpatch/ui/components/full-
 import { errorMessage, errorStatus } from '@dishpatch/ui/lib/api-error';
 import { formatDelta, formatMoney } from '@dishpatch/ui/lib/money';
 import { cn } from '@dishpatch/ui/lib/utils';
-import { ArrowLeft, Check, MapPin, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Check, MapPin, Navigation, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect } from 'react';
 import { customerStatus, isActive, placedAt, statusTone } from '@/lib/orders';
@@ -38,7 +38,14 @@ const time = (iso: string) =>
   new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
 /** One order, refreshed while it is still on its way. */
-export function OrderStatusPage({ orderId }: { orderId: string }) {
+export function OrderStatusPage({
+  orderId,
+  trackingBase,
+}: {
+  orderId: string;
+  /** Where live tracking pages are: `<trackingBase>/<token>`. */
+  trackingBase: string;
+}) {
   const first = useMyOrderQuery(orderId);
   const live = first.data ? isActive(first.data) : false;
   const order = useMyOrderQuery(orderId, { pollingInterval: live ? 15_000 : 0 }).data;
@@ -95,6 +102,16 @@ export function OrderStatusPage({ orderId }: { orderId: string }) {
           Placed {placedAt(order.createdAt)}
           {order.readyAt && isActive(order) && ` · ready around ${time(order.readyAt)}`}
         </p>
+        {order.trackingToken && (
+          <a
+            href={`${trackingBase}/${order.trackingToken}`}
+            target="_blank"
+            rel="noreferrer"
+            className={buttonVariants({ className: 'mt-2 justify-self-start' })}
+          >
+            <Navigation /> Follow it on the map
+          </a>
+        )}
       </header>
 
       {stopped ? (

@@ -5,17 +5,24 @@ import { useShareLocationMutation } from '@/store/api/logistics-api';
 
 export type LocationState = 'off' | 'asking' | 'on' | 'denied' | 'unsupported';
 
-/** How often a position goes to dispatch at most (the browser may report more often). */
+/** How often a position is sent at most (the browser may report more often). */
 const EVERY_MS = 15_000;
+/** With a job, the restaurant and customer follow along on a map. */
+const EVERY_MS_ON_JOB = 4000;
 
 /**
  * While on shift, shares the courier's position with dispatch (browser Geolocation, while this
- * page is open; no background tracking). Dispatch offers jobs to couriers near the restaurant.
+ * page is open; no background tracking). Dispatch offers jobs to couriers near the restaurant. With a job
+ * it is sent more often, for the live map.
  */
-export function useShareLocation(enabled: boolean): LocationState {
+export function useShareLocation(enabled: boolean, onJob: boolean): LocationState {
   const [share] = useShareLocationMutation();
   const [state, setState] = useState<LocationState>('off');
   const last = useRef(0);
+  const every = useRef(EVERY_MS);
+  useEffect(() => {
+    every.current = onJob ? EVERY_MS_ON_JOB : EVERY_MS;
+  }, [onJob]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -29,7 +36,7 @@ export function useShareLocation(enabled: boolean): LocationState {
       (pos) => {
         setState('on');
         const now = Date.now();
-        if (now - last.current < EVERY_MS) return;
+        if (now - last.current < every.current) return;
         last.current = now;
         void share({
           lat: pos.coords.latitude,
@@ -38,7 +45,7 @@ export function useShareLocation(enabled: boolean): LocationState {
         });
       },
       (err) => setState(err.code === err.PERMISSION_DENIED ? 'denied' : 'asking'),
-      { enableHighAccuracy: true, maximumAge: 10_000, timeout: 30_000 },
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 30_000 },
     );
     // Standing still sends no updates: resend the last one so it doesn't go stale.
     const keepAlive = setInterval(() => {

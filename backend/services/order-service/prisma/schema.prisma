@@ -95,6 +95,8 @@ model Order {
   pickupEtaAt          DateTime? @map("pickup_eta_at") @db.Timestamptz
   dropoffEtaAt         DateTime? @map("dropoff_eta_at") @db.Timestamptz
   deliveryUnassignable Boolean   @default(false) @map("delivery_unassignable")
+  /// The customer's tracking link (logistics' token).
+  trackingToken        String?   @map("tracking_token")
   createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz
 

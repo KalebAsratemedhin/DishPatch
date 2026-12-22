@@ -182,6 +182,7 @@ export function createShiftsService(
               radiusKm: input.radiusKm,
               timezone: input.timezone,
               active: input.active,
+              surchargeMinor: input.surchargeMinor,
             },
           }),
         );
@@ -207,6 +208,7 @@ export function createShiftsService(
             radiusKm: input.radiusKm,
             timezone: input.timezone,
             active: input.active,
+            surchargeMinor: input.surchargeMinor,
           },
         }),
       );

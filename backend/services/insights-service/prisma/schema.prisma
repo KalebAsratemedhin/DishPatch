@@ -7,6 +7,8 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+  // One Postgres schema per module (public holds the outbox and processed events).
+  schemas  = ["public", "notifications"]
 }
 
 /// Transactional outbox: events written with the change that produced them, published by the relay.
@@ -21,6 +23,7 @@ model OutboxEvent {
 
   @@index([publishedAt, createdAt])
   @@map("outbox_events")
+  @@schema("public")
 }
 
 /// Events already handled by a consumer (idempotent consumers).
@@ -31,4 +34,143 @@ model ProcessedEvent {
 
   @@id([consumer, eventId])
   @@map("processed_events")
+  @@schema("public")
+}
+
+// ---------------------------------------------------------------------------------------------
+// notifications: customer emails, and in-app notifications for restaurants and ops.
+// ---------------------------------------------------------------------------------------------
+
+/// What a restaurant's customers receive and how it looks (defaults apply without a row).
+model NotificationSettings {
+  organizationId String   @id @map("organization_id") @db.Uuid
+  settings       Json
+  updatedBy      String?  @map("updated_by")
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("settings")
+  @@schema("notifications")
+}
+
+/// This service's own copy of what emails say about an order, kept up to date from events.
+model OrderInfo {
+  orderId        String    @id @map("order_id") @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  branchId       String    @map("branch_id") @db.Uuid
+  number         Int
+  fulfillment    String
+  customerName   String    @map("customer_name")
+  customerEmail  String?   @map("customer_email")
+  readyAt        DateTime? @map("ready_at") @db.Timestamptz
+  dropoffEtaAt   DateTime? @map("dropoff_eta_at") @db.Timestamptz
+  trackingToken  String?   @map("tracking_token")
+  createdAt      DateTime  @map("created_at") @db.Timestamptz
+
+  messages Message[]
+
+  @@index([createdAt])
+  @@map("orders")
+  @@schema("notifications")
+}
+
+enum MessageKind {
+  order_accepted
+  order_ready
+  on_the_way
+  delivered
+  order_problem
+
+  @@map("message_kind")
+  @@schema("notifications")
+}
+
+enum MessageStatus {
+  queued
+  sending
+  sent
+  delivered
+  bounced
+  failed
+
+  @@map("message_status")
+  @@schema("notifications")
+}
+
+/// The send log: one row per customer email, also the queue the sender works through.
+model Message {
+  id             String        @id @default(uuid()) @db.Uuid
+  orderId        String        @map("order_id") @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  branchId       String        @map("branch_id") @db.Uuid
+  kind           MessageKind
+  recipient      String
+  status         MessageStatus @default(queued)
+  /// order_problem only: { type, reason }.
+  problem        Json?
+  attempts       Int           @default(0)
+  /// Due from then on; while sending, when another try may take over.
+  nextAttemptAt  DateTime      @map("next_attempt_at") @db.Timestamptz
+  /// The email provider's id, which its webhooks refer to.
+  providerId     String?       @map("provider_id")
+  error          String?
+  createdAt      DateTime      @map("created_at") @db.Timestamptz
+  sentAt         DateTime?     @map("sent_at") @db.Timestamptz
+
+  order OrderInfo @relation(fields: [orderId], references: [orderId], onDelete: Cascade)
+
+  @@unique([orderId, kind])
+  @@index([status, nextAttemptAt])
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([providerId])
+  @@map("messages")
+  @@schema("notifications")
+}
+
+/// Emails from Dishpatch to a restaurant's owners (invoices, failed payments), ready to send.
+model AccountMessage {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  recipient      String
+  subject        String
+  text           String
+  html           String
+  status         MessageStatus @default(queued)
+  attempts       Int           @default(0)
+  nextAttemptAt  DateTime      @map("next_attempt_at") @db.Timestamptz
+  providerId     String?       @map("provider_id")
+  error          String?
+  createdAt      DateTime      @map("created_at") @db.Timestamptz
+  sentAt         DateTime?     @map("sent_at") @db.Timestamptz
+
+  @@index([status, nextAttemptAt])
+  @@map("account_messages")
+  @@schema("notifications")
+}
+
+/// An in-app notification, for one restaurant's members or (without an organization) for ops.
+model Alert {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String?  @map("organization_id") @db.Uuid
+  branchId       String?  @map("branch_id") @db.Uuid
+  kind           String
+  title          String
+  body           String
+  orderId        String?  @map("order_id") @db.Uuid
+  deliveryId     String?  @map("delivery_id") @db.Uuid
+  createdAt      DateTime @map("created_at") @db.Timestamptz
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@map("alerts")
+  @@schema("notifications")
+}
+
+/// Up to when each person has read a feed ("ops", or an organization's id).
+model AlertRead {
+  userId String   @map("user_id") @db.Uuid
+  feed   String
+  readAt DateTime @map("read_at") @db.Timestamptz
+
+  @@id([userId, feed])
+  @@map("alert_reads")
+  @@schema("notifications")
 }

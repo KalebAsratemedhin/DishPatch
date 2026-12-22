@@ -1,3 +1,4 @@
+import { ACTIVE_ORDER_STATUSES } from '@dishpatch/contracts';
 import type {
   CustomerOrder,
   DeliveryAddress,
@@ -64,6 +65,7 @@ export const toOrder = (order: OrderWithItems): OrderDto => ({
         pickupEtaAt: order.pickupEtaAt?.toISOString() ?? null,
         dropoffEtaAt: order.dropoffEtaAt?.toISOString() ?? null,
         unassignable: order.deliveryUnassignable,
+        trackingToken: order.trackingToken,
       }
     : null,
   createdAt: order.createdAt.toISOString(),
@@ -121,6 +123,11 @@ export const toCustomerOrder = (
         at: row.createdAt.toISOString(),
         reason: WITH_REASON.has(row.toStatus) ? row.note : null,
       })),
+    trackingToken:
+      order.fulfillment === 'delivery' &&
+      (ACTIVE_ORDER_STATUSES as readonly string[]).includes(order.status)
+        ? order.trackingToken
+        : null,
     review: order.review ? toOrderReview(order.review) : null,
     reviewable: isReviewable(order, now),
   };

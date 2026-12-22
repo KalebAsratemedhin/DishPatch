@@ -27,6 +27,12 @@ const PUBLIC_ROUTES: RouteRule[] = [
   // Restaurant ratings and reviews.
   { method: 'GET', path: /^\/order\/public\/ratings$/ },
   { method: 'GET', path: /^\/order\/public\/restaurants\/[^/]+\/reviews$/ },
+  // A customer's tracking link: the unguessable token is the permission.
+  { method: 'GET', path: /^\/logistics\/public\/tracking\/[^/]+(\/stream)?$/ },
+  // Brevo reports what happened to emails (the last part is a shared secret).
+  { method: 'POST', path: /^\/insights\/public\/webhooks\/brevo\/[^/]+$/ },
+  // Stripe reports payments (merchant checks its signature).
+  { method: 'POST', path: /^\/merchant\/public\/webhooks\/stripe$/ },
 ];
 
 /** Public address lookups: each one is a request to the shared OpenStreetMap geocoder. */

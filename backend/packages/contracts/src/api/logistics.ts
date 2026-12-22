@@ -26,6 +26,8 @@ export const zoneBody = z.object({
   radiusKm: z.number().min(0.5, 'At least 0.5 km').max(100, 'At most 100 km'),
   timezone: z.string().min(1).max(64),
   active: z.boolean().default(true),
+  /** Added to the price of each delivery here (hard-to-reach areas), in billing's minor units. */
+  surchargeMinor: z.number().int().min(0).max(10_000, 'At most 100').default(0),
 });
 export type ZoneBody = z.input<typeof zoneBody>;
 
@@ -37,6 +39,7 @@ export interface Zone {
   radiusKm: number;
   timezone: string;
   active: boolean;
+  surchargeMinor: number;
 }
 
 // ---------------------------------------------------------------------------------------------

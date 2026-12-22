@@ -1,25 +1,7 @@
-import { createLogger } from '@dishpatch/common';
-import { HEADERS, type EventEnvelope } from '@dishpatch/contracts';
+import { HEADERS } from '@dishpatch/contracts';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { buildApp } from '../src/app.js';
-
-const token = 'test-internal-token-123';
-
-function setup() {
-  const published: EventEnvelope[] = [];
-  const app = buildApp({
-    logger: createLogger({ service: 'test', level: 'silent' }),
-    internalToken: token,
-    devRoutes: true,
-    events: {
-      publish: async (events) => {
-        published.push(...events);
-      },
-    },
-  });
-  return { app, published };
-}
+import { setup, token } from './helpers.js';
 
 describe('insights-service app', () => {
   it('serves /health', async () => {

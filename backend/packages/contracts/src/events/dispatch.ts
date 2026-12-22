@@ -13,7 +13,13 @@ const ref = {
 export const deliveryCreated = defineEvent(
   'delivery.created',
   1,
-  z.object({ ...ref, zoneId: z.string().nullable(), readyAt: z.string() }),
+  z.object({
+    ...ref,
+    zoneId: z.string().nullable(),
+    readyAt: z.string(),
+    /** The customer's tracking link (a secret: whoever has it can follow the delivery). */
+    trackingToken: z.string().nullish(),
+  }),
 );
 
 export const deliveryOffered = defineEvent(
@@ -68,6 +74,9 @@ export const deliveryCompleted = defineEvent(
     /** Pickup to drop-off, for billing and analytics. */
     durationSeconds: z.number().int().nullable(),
     distanceKm: z.number(),
+    /** The zone it was in, and what that zone adds to the price (billing). */
+    zoneName: z.string().nullish(),
+    zoneSurchargeMinor: z.number().int().min(0).nullish(),
   }),
 );
 
@@ -100,5 +109,16 @@ export const deliveryStatusChanged = defineEvent(
     to: z.enum(DELIVERY_STATUSES),
     courierId: z.string().nullable(),
     at: z.string(),
+  }),
+);
+
+/** The live ETA moved by a minute or more (recalculated from the courier's position). */
+export const etaUpdated = defineEvent(
+  'eta.updated',
+  1,
+  z.object({
+    ...ref,
+    pickupEtaAt: z.string().nullable(),
+    dropoffEtaAt: z.string().nullable(),
   }),
 );

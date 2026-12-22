@@ -220,3 +220,9 @@
   background: none;
   filter: drop-shadow(0 6px 6px rgb(43 27 20 / 0.35));
 }
+/* Positions arrive every few seconds: glide between them. (Leaflet's own zoom animation wins.) */
+@media (prefers-reduced-motion: no-preference) {
+  .dishpatch-map-courier {
+    transition: transform 1s linear;
+  }
+}

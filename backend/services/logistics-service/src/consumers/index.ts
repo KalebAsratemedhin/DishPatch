@@ -39,9 +39,12 @@ export async function registerConsumers({
     const handled = await handleOnce(db, consumer, event.eventId, async (tx) => {
       const out = await fn(tx);
       if (out.length > 0) await addToOutbox(tx, out);
-      return out.length;
+      return out;
     });
-    if (handled.processed && handled.result) events.notify();
+    if (handled.processed && handled.result.length > 0) {
+      events.notify();
+      await dispatch.announce(handled.result);
+    }
     dispatch.kick();
   }
 

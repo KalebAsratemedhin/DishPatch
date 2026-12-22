@@ -2,6 +2,7 @@ import type {
   CompleteDeliveryBody,
   CourierWork,
   DeliveryDetail,
+  DeliveryTrail,
   DispatchBoard,
   DispatchCandidate,
   DispatchSettings,
@@ -160,6 +161,9 @@ export const logisticsApi = baseApi.injectEndpoints({
     delivery: build.query<DeliveryDetail, string>({
       query: (id) => `${L}/ops/deliveries/${id}`,
       providesTags: ['Dispatch'],
+    }),
+    deliveryTrail: build.query<DeliveryTrail, string>({
+      query: (id) => `${L}/ops/deliveries/${id}/trail`,
     }),
     deliveryCandidates: build.query<DispatchCandidate[], string>({
       query: (id) => `${L}/ops/deliveries/${id}/candidates`,
@@ -336,6 +340,7 @@ export const {
   useSetAvailabilityMutation,
   useDispatchBoardQuery,
   useDeliveryQuery,
+  useDeliveryTrailQuery,
   useDeliveryCandidatesQuery,
   useAssignDeliveryMutation,
   useUnassignDeliveryMutation,

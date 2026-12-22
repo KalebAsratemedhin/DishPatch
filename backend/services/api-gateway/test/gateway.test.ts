@@ -1,4 +1,5 @@
 import type { AddressInfo } from 'node:net';
+import type { Redis } from '@dishpatch/cache';
 import type { Server } from 'node:http';
 import { createLogger, verifyActor } from '@dishpatch/common';
 import {
@@ -13,6 +14,8 @@ import { SignJWT } from 'jose';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
+import { createEntitlementsLookup } from '../src/auth/lookups.js';
+import { rateLimiter } from '../src/rate-limit.js';
 import type { GatewayAuth } from '../src/auth/authenticate.js';
 import { wakeServices } from '../src/wake.js';
 
@@ -324,5 +327,82 @@ describe('clientIpResolver', () => {
       '10.0.0.1',
     );
     expect(resolve(req({ 'x-dishpatch-client-ip': '1.2.3.4' }))).toBe('10.0.0.1');
+  });
+});
+
+describe('plan lookups', () => {
+  /** Just enough Redis for the cache. */
+  const memoryRedis = () => {
+    const store = new Map<string, string>();
+    return {
+      store,
+      redis: {
+        get: async (key: string) => store.get(key) ?? null,
+        set: async (key: string, value: string) => void store.set(key, value),
+      } as unknown as Redis,
+    };
+  };
+
+  it('asks merchant once, then uses the cached plan', async () => {
+    let calls = 0;
+    const app = express();
+    app.get('/internal/entitlements/:id', (_req, res) => {
+      calls += 1;
+      res.json({ plan: 'growth', apiRequestsPerMinute: 1200 });
+    });
+    const server = await new Promise<Server>((resolve) => {
+      const s = app.listen(0, () => resolve(s));
+    });
+    const { redis } = memoryRedis();
+    const lookup = createEntitlementsLookup({
+      redis,
+      logger,
+      internalToken: token,
+      merchantUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    });
+    expect(await lookup(ORG)).toMatchObject({ apiRequestsPerMinute: 1200 });
+    expect(await lookup(ORG)).toMatchObject({ plan: 'growth' });
+    expect(calls).toBe(1);
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it('gives no answer, rather than an error, when merchant is down', async () => {
+    const { redis, store } = memoryRedis();
+    const lookup = createEntitlementsLookup({
+      redis,
+      logger,
+      internalToken: token,
+      merchantUrl: 'http://127.0.0.1:1',
+    });
+    expect(await lookup(ORG)).toBeNull();
+    expect(store.size).toBe(0);
+  });
+
+  it('limits by the number it is given for the caller', async () => {
+    let count = 0;
+    const app = express();
+    app.use(
+      rateLimiter({
+        redis: { eval: async () => [++count, 60] } as unknown as Redis,
+        limitPerMinute: async () => 1,
+        key: () => 'bucket',
+        logger,
+      }),
+      (_req, res) => void res.json({}),
+    );
+    expect((await request(app).get('/').expect(200)).headers['ratelimit-limit']).toBe('1');
+    await request(app).get('/').expect(429);
+  });
+
+  it('lets Stripe’s webhook through without signing in', async () => {
+    const app = buildApp({
+      logger,
+      internalToken: token,
+      corsOrigins: [],
+      targets: { merchant: 'http://127.0.0.1:1' },
+      auth: fakeAuth,
+    });
+    await request(app).post('/api/merchant/public/webhooks/stripe').expect(502);
+    await request(app).post('/api/merchant/billing/card').expect(401);
   });
 });

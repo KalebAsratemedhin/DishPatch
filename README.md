@@ -248,7 +248,7 @@ pnpm dev            # start the gateway, all services, the frontend (:3000) and 
 
 `/status` shows whether the frontend can reach the gateway. Backend services only accept requests that come through the gateway (or carry the internal token).
 
-Locally no email is sent: verification, password-reset and invitation emails (with their links) are written to the identity and merchant service logs. To use the ops console, create a staff account (it asks for the password, typing hidden; in CI or a container set `ADMIN_PASSWORD` instead):
+Locally no email is sent: verification, password-reset, invitation and customer emails (with their links) are written to the identity, merchant and insights service logs. To use the ops console, create a staff account (it asks for the password, typing hidden; in CI or a container set `ADMIN_PASSWORD` instead):
 
 ```bash
 pnpm --filter @dishpatch/identity-service create-admin admin@example.com --name "Your Name"
@@ -297,17 +297,23 @@ REDIS_URL=redis://localhost:6379 RABBITMQ_URL=amqp://guest:guest@localhost:5672 
 
 Every backend service needs `INTERNAL_API_TOKEN` (the same value everywhere, including the gateway), `DATABASE_URL`, `DIRECT_URL`, `REDIS_URL` and `RABBITMQ_URL`. See each app's `.env.example` for the rest. The values that must match across apps:
 
-| Variable             | Set on                              | Notes                                                                        |
-| -------------------- | ----------------------------------- | ---------------------------------------------------------------------------- |
-| `INTERNAL_API_TOKEN` | gateway and every service           | Also signs the caller header the gateway sends to services                   |
-| `JWT_SECRET`         | gateway, identity-service           | Signs access tokens; at least 32 characters                                  |
-| `API_PROXY_SECRET`   | gateway, frontend, storefront       | Lets the gateway rate-limit by visitor IP behind the apps' `/api` proxies    |
-| `APP_URL`            | identity-service, merchant-service  | The frontend's URL, for links in emails                                      |
-| `BREVO_API_KEY`      | identity-service, merchant-service  | Sends email; when empty, emails are logged instead                           |
-| `API_URL`            | frontend, storefront                | The gateway's URL, read at runtime (so one image works in every environment) |
-| `STOREFRONT_URL`     | frontend                            | The storefront's URL, for the menu's "ordering link" (read at runtime)       |
-| `DASHBOARD_URL`      | storefront                          | The dashboard's URL, for the "Run a restaurant?" link (read at runtime)      |
-| `CLOUDINARY_URL`     | merchant-service, logistics-service | Menu images; courier documents (private uploads). Uploads are off when unset |
+| Variable                | Set on                              | Notes                                                                                                                  |
+| ----------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `INTERNAL_API_TOKEN`    | gateway and every service           | Also signs the caller header the gateway sends to services                                                             |
+| `JWT_SECRET`            | gateway, identity-service           | Signs access tokens; at least 32 characters                                                                            |
+| `API_PROXY_SECRET`      | gateway, frontend, storefront       | Lets the gateway rate-limit by visitor IP behind the apps' `/api` proxies                                              |
+| `APP_URL`               | identity, merchant, insights        | The frontend's URL, for links in emails (insights: tracking links)                                                     |
+| `BREVO_API_KEY`         | identity, merchant, insights        | Sends email; when empty, emails are logged instead                                                                     |
+| `API_URL`               | frontend, storefront                | The gateway's URL, read at runtime (so one image works in every environment)                                           |
+| `STOREFRONT_URL`        | frontend                            | The storefront's URL, for the menu's "ordering link" (read at runtime)                                                 |
+| `DASHBOARD_URL`         | storefront                          | The dashboard's URL, for its link and live tracking links (read at runtime)                                            |
+| `STRIPE_SECRET_KEY`     | merchant-service                    | Charges restaurants' invoices (`sk_test_…` outside production). When empty, invoices are issued but nothing is charged |
+| `STRIPE_WEBHOOK_SECRET` | merchant-service                    | Checks that webhook calls come from Stripe                                                                             |
+| `CLOUDINARY_URL`        | merchant-service, logistics-service | Menu images; courier documents (private uploads). Uploads are off when unset                                           |
+
+For delivery reports on customer emails, set `BREVO_WEBHOOK_SECRET` on insights-service and add a transactional webhook in Brevo that points to `<gateway>/api/insights/public/webhooks/brevo/<that secret>`.
+
+For billing, add a webhook in Stripe that points to `<gateway>/api/merchant/public/webhooks/stripe` with the events `checkout.session.completed`, `payment_intent.succeeded` and `payment_intent.payment_failed`, and set its signing secret as `STRIPE_WEBHOOK_SECRET`. Locally, `stripe listen --forward-to localhost:4000/api/merchant/public/webhooks/stripe` prints one.
 
 In production also set `COOKIE_SECURE=true` (the default when `NODE_ENV=production`) and `GEOCODER_USER_AGENT` on merchant-service to identify your deployment to OpenStreetMap's Nominatim, as its usage policy asks. The frontend never calls Nominatim directly: address search and reverse lookups go through merchant-service (`/api/merchant/geocoding/search?q=` and `/reverse?lat=&lng=`), which keeps to 1 request per second across all users, caches answers in Redis and limits each user to 30 lookups a minute. Search runs on Enter, not as you type, as Nominatim's policy requires. Map tiles come straight from `tile.openstreetmap.org` with the attribution shown.
 

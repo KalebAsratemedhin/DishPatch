@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { AppError, NotFoundError } from '@dishpatch/common';
 import {
   ACTIVE_DELIVERY_STATUSES,
@@ -12,6 +13,7 @@ import {
   deliveryStatusChanged,
   deliveryUnassignable,
   dispatchSettingsBody,
+  etaUpdated,
   REASSIGNABLE_DELIVERY_STATUSES,
   type completeDeliveryBody,
   type CourierWork,
@@ -27,7 +29,6 @@ import {
   type EventEnvelope,
   type failDeliveryBody,
   type GeoPoint,
-  type locationBody,
   type orderAccepted,
   type Vehicle,
 } from '@dishpatch/contracts';
@@ -54,6 +55,8 @@ import {
   toCourierOffer,
   toDelivery,
   toDeliveryDetail,
+  toTracking,
+  type TrackingView,
 } from './mappers.js';
 import { scoreCandidate } from './scoring.js';
 
@@ -64,6 +67,12 @@ type BranchLookup = Awaited<ReturnType<DispatchDeps['merchant']['branch']>>;
 const MINUTE = 60_000;
 /** How far back "recent deliveries" (workload) and the board's finished list look. */
 const RECENT_MS = 3 * 60 * MINUTE;
+/** How long after the food is ready a customer's tracking link works. */
+const TRACKING_LINK_MS = 24 * 60 * MINUTE;
+/** ETAs are recalculated from the courier's position this often at most… */
+const ETA_EVERY_MS = 30_000;
+/** …and changed only when they moved this much. */
+const ETA_CHANGE_MS = MINUTE;
 const TERMINAL: DeliveryStatus[] = ['delivered', 'failed', 'cancelled'];
 const ACTIVE = [...ACTIVE_DELIVERY_STATUSES] as DeliveryStatus[];
 const REASSIGNABLE = [...REASSIGNABLE_DELIVERY_STATUSES] as DeliveryStatus[];
@@ -86,7 +95,7 @@ interface Ranked {
 const point = (lat: number, lng: number): GeoPoint => ({ lat, lng });
 
 export function createDispatch(deps: DispatchDeps) {
-  const { db, events, documents, routing, merchant, locations, locks, logger } = deps;
+  const { db, events, documents, routing, merchant, locations, locks, live, logger } = deps;
   const now = deps.now ?? (() => new Date());
 
   // ---- settings (cached briefly: dispatch reads them every few seconds) ----
@@ -100,6 +109,20 @@ export function createDispatch(deps: DispatchDeps) {
     return value;
   }
 
+  /** After a commit: tells open tracking pages which deliveries changed (best effort). */
+  async function announce(committed: EventEnvelope[]) {
+    const changed = new Set(
+      committed
+        .filter((e) => e.type === deliveryStatusChanged.type || e.type === etaUpdated.type)
+        .map((e) => (e.payload as { deliveryId: string }).deliveryId),
+    );
+    for (const id of changed) {
+      await live
+        .publish(id, { type: 'changed' })
+        .catch((err: unknown) => logger.warn({ err, deliveryId: id }, 'Live push failed'));
+    }
+  }
+
   /** Runs a change and its events in one transaction, then wakes the relay. */
   async function commit<T>(fn: (tx: Tx) => Promise<{ value: T; events: EventEnvelope[] }>) {
     const result = await db.$transaction(async (tx) => {
@@ -107,7 +130,10 @@ export function createDispatch(deps: DispatchDeps) {
       if (out.events.length > 0) await addToOutbox(tx, out.events);
       return out;
     });
-    if (result.events.length > 0) events.notify();
+    if (result.events.length > 0) {
+      events.notify();
+      await announce(result.events);
+    }
     return result.value;
   }
 
@@ -471,6 +497,8 @@ export function createDispatch(deps: DispatchDeps) {
         distanceKm: distanceKm(branch.location, location),
         readyAt,
         dispatchFrom: new Date(readyAt.getTime() - s.leadMinutes * MINUTE),
+        trackingToken: randomBytes(24).toString('base64url'),
+        trackingExpiresAt: new Date(readyAt.getTime() + TRACKING_LINK_MS),
         createdAt: at,
       },
     });
@@ -480,7 +508,12 @@ export function createDispatch(deps: DispatchDeps) {
     return [
       createEvent(
         deliveryCreated,
-        { ...deliveryRef(d), zoneId: d.zoneId, readyAt: readyAt.toISOString() },
+        {
+          ...deliveryRef(d),
+          zoneId: d.zoneId,
+          readyAt: readyAt.toISOString(),
+          trackingToken: d.trackingToken,
+        },
         deliveryMeta(d),
       ),
       createEvent(
@@ -532,7 +565,7 @@ export function createDispatch(deps: DispatchDeps) {
       d,
       'cancelled',
       at,
-      { cancelReason: reason },
+      { cancelReason: reason, selfDelivery: Boolean(options.onlyUnassigned) },
       null,
       reason,
     );
@@ -581,6 +614,9 @@ export function createDispatch(deps: DispatchDeps) {
     };
   }
 
+  /** When each delivery's ETA was last recalculated (this instance). */
+  const etaCheckedAt = new Map<string, number>();
+
   return {
     settings,
     tick,
@@ -589,16 +625,101 @@ export function createDispatch(deps: DispatchDeps) {
     createFromOrder,
     onReadyTime,
     cancelForOrder,
+    announce,
+
+    // ---- tracking ----
+
+    /** What a tracking link shows, and the courier to follow while they're on the job. */
+    async forTracking(
+      token: string,
+    ): Promise<{ deliveryId: string; courierId: string | null; view: TrackingView }> {
+      const d = await db.delivery.findUnique({
+        where: { trackingToken: token },
+        include: { courier: true, history: true },
+      });
+      if (!d) throw new NotFoundError('We don’t know this tracking link');
+      if (!d.trackingExpiresAt || d.trackingExpiresAt <= now()) {
+        throw new AppError(410, 'TRACKING_EXPIRED', 'This tracking link has expired');
+      }
+      return {
+        deliveryId: d.id,
+        courierId: ACTIVE.includes(d.status) ? d.courierId : null,
+        view: toTracking(d),
+      };
+    },
+
+    /** Recalculates a delivery's ETAs from where its courier is now (at most every 30 s). */
+    async refreshEta(deliveryId: string, from: GeoPoint, at: Date): Promise<void> {
+      if (at.getTime() - (etaCheckedAt.get(deliveryId) ?? 0) < ETA_EVERY_MS) return;
+      if (etaCheckedAt.size > 1000) etaCheckedAt.clear();
+      etaCheckedAt.set(deliveryId, at.getTime());
+
+      const d = await db.delivery.findUnique({
+        where: { id: deliveryId },
+        include: { zone: true, courier: true },
+      });
+      // At the door (either one) there is nothing left to estimate.
+      if (!d?.courier || (d.status !== 'assigned' && d.status !== 'picked_up')) return;
+      const pickup = point(d.pickupLat, d.pickupLng);
+      const dropoff = point(d.dropoffLat, d.dropoffLng);
+      const { vehicle } = d.courier;
+      let { pickupEtaAt, dropoffEtaAt } = d;
+      if (d.status === 'assigned') {
+        const toPickup = await estimate(from, pickup, vehicle, d.zone, at);
+        const trip = await estimate(pickup, dropoff, vehicle, d.zone, at);
+        pickupEtaAt = new Date(at.getTime() + toPickup.seconds * 1000);
+        dropoffEtaAt = new Date(
+          Math.max(pickupEtaAt.getTime(), d.readyAt.getTime()) + trip.seconds * 1000,
+        );
+      } else {
+        const trip = await estimate(from, dropoff, vehicle, d.zone, at);
+        dropoffEtaAt = new Date(at.getTime() + trip.seconds * 1000);
+      }
+      const moved = (a: Date | null, b: Date | null) =>
+        Math.abs((a?.getTime() ?? 0) - (b?.getTime() ?? 0)) >= ETA_CHANGE_MS;
+      if (!moved(pickupEtaAt, d.pickupEtaAt) && !moved(dropoffEtaAt, d.dropoffEtaAt)) return;
+
+      await commit(async (tx) => {
+        // Only if it's still the same leg with the same courier.
+        const { count } = await tx.delivery.updateMany({
+          where: { id: d.id, status: d.status, courierId: d.courierId },
+          data: { pickupEtaAt, dropoffEtaAt },
+        });
+        return {
+          value: null,
+          events:
+            count === 0
+              ? []
+              : [
+                  createEvent(
+                    etaUpdated,
+                    {
+                      ...deliveryRef(d),
+                      pickupEtaAt: pickupEtaAt?.toISOString() ?? null,
+                      dropoffEtaAt: dropoffEtaAt?.toISOString() ?? null,
+                    },
+                    deliveryMeta(d),
+                  ),
+                ],
+        };
+      });
+    },
 
     // ---- courier ----
     work,
 
-    async shareLocation(userId: string, body: z.output<typeof locationBody>): Promise<void> {
+    /** Stores where a courier is; returns the delivery they're on, if any. */
+    async shareLocation(userId: string, location: GeoPoint, at: Date): Promise<string | null> {
       const courier = await activeCourier(userId);
       if (courier.availability === 'offline') {
         throw new AppError(409, 'NOT_ON_SHIFT', 'Clock in to share your location');
       }
-      await locations.set(courier.id, { lat: body.lat, lng: body.lng }, now());
+      await locations.set(courier.id, location, at);
+      const job = await db.delivery.findFirst({
+        where: { courierId: courier.id, status: { in: ACTIVE } },
+        select: { id: true },
+      });
+      return job?.id ?? null;
     },
 
     async acceptOffer(userId: string, offerId: string): Promise<CourierWork> {
@@ -808,9 +929,9 @@ export function createDispatch(deps: DispatchDeps) {
         const tripSeconds = d.pickedUpAt
           ? Math.round(((d.arrivedDropoffAt ?? at).getTime() - d.pickedUpAt.getTime()) / 1000)
           : null;
-        if (d.zoneId && d.tripBaseSeconds && tripSeconds !== null && d.pickedUpAt) {
-          const zone = await tx.zone.findUnique({ where: { id: d.zoneId } });
-          if (zone) await learnFactor(tx, zone, d.pickedUpAt, d.tripBaseSeconds, tripSeconds);
+        const zone = d.zoneId ? await tx.zone.findUnique({ where: { id: d.zoneId } }) : null;
+        if (zone && d.tripBaseSeconds && tripSeconds !== null && d.pickedUpAt) {
+          await learnFactor(tx, zone, d.pickedUpAt, d.tripBaseSeconds, tripSeconds);
         }
         return {
           value: null,
@@ -828,6 +949,8 @@ export function createDispatch(deps: DispatchDeps) {
                   ? Math.round((at.getTime() - d.pickedUpAt.getTime()) / 1000)
                   : null,
                 distanceKm: Math.round(d.distanceKm * 100) / 100,
+                zoneName: zone?.name ?? null,
+                zoneSurchargeMinor: zone?.surchargeMinor ?? 0,
               },
               deliveryMeta(d),
             ),

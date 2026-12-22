@@ -7,6 +7,7 @@ import {
   deliveryPickedUp,
   deliveryStatusChanged,
   deliveryUnassignable,
+  etaUpdated,
   type EventEnvelope,
   type OrderStatus,
 } from '@dishpatch/contracts';
@@ -43,7 +44,10 @@ function changeFor(event: EventEnvelope): Change | null {
   switch (event.type) {
     case deliveryCreated.type: {
       const p = deliveryCreated.payload.parse(event.payload);
-      return { orderId: p.orderId, fields: { deliveryStatus: 'pending_assignment' } };
+      return {
+        orderId: p.orderId,
+        fields: { deliveryStatus: 'pending_assignment', trackingToken: p.trackingToken ?? null },
+      };
     }
     case deliveryStatusChanged.type: {
       const p = deliveryStatusChanged.payload.parse(event.payload);
@@ -71,6 +75,16 @@ function changeFor(event: EventEnvelope): Change | null {
     case deliveryUnassignable.type: {
       const p = deliveryUnassignable.payload.parse(event.payload);
       return { orderId: p.orderId, fields: { deliveryUnassignable: true } };
+    }
+    case etaUpdated.type: {
+      const p = etaUpdated.payload.parse(event.payload);
+      return {
+        orderId: p.orderId,
+        fields: {
+          pickupEtaAt: p.pickupEtaAt ? new Date(p.pickupEtaAt) : null,
+          dropoffEtaAt: p.dropoffEtaAt ? new Date(p.dropoffEtaAt) : null,
+        },
+      };
     }
     case deliveryPickedUp.type: {
       const p = deliveryPickedUp.payload.parse(event.payload);
@@ -152,6 +166,7 @@ export async function subscribeToDeliveries(
       deliveryPickedUp.type,
       deliveryCompleted.type,
       deliveryFailed.type,
+      etaUpdated.type,
     ],
     handler: (event: EventEnvelope) => handleDeliveryEvent(db, orders, logger, event),
   });

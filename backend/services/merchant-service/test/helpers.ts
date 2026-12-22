@@ -8,9 +8,12 @@ import {
 } from '@dishpatch/contracts';
 import { buildApp, createServices, type AppDeps } from '../src/app.js';
 import type { CatalogServices } from '../src/modules/catalog/index.js';
+import type { Billing } from '../src/modules/billing/index.js';
 import type { OrganizationServices } from '../src/modules/organization/index.js';
 import { createDb, type Db } from '../src/infra/db.js';
 import { createCloudinaryImages } from '../src/infra/images.js';
+
+import { createFakePayments, type FakePayments } from './fake-payments.js';
 
 export const token = 'test-internal-token-123';
 
@@ -19,6 +22,8 @@ export interface TestContext {
   /** The module's use cases, for testing business rules without HTTP. */
   services: OrganizationServices;
   catalog: CatalogServices;
+  billing: Billing;
+  payments: FakePayments;
   /** The in-memory menu cache, by branch id. */
   menuCache: Map<string, unknown>;
   /** The clock menus use; set `clock.now` to move it (null: real time). */
@@ -44,6 +49,7 @@ export function setup(databaseUrl = 'postgresql://unused@localhost:1/none'): Tes
     unknownAddresses: new Set<string>(),
     limitedUsers: new Set<string>(),
     menuCache: new Map<string, unknown>(),
+    payments: createFakePayments(),
     clock: { now: null as Date | null },
   };
   const deps: AppDeps = {
@@ -93,6 +99,8 @@ export function setup(databaseUrl = 'postgresql://unused@localhost:1/none'): Tes
       },
       forget: async (branchIds) => void branchIds.forEach((id) => ctx.menuCache.delete(id)),
     },
+    payments: ctx.payments,
+    entitlementsCache: { forget: async () => undefined },
     images: createCloudinaryImages(
       { cloudName: 'demo', apiKey: '1234', apiSecret: 'secret' },
       () => 1_700_000_000_000,
@@ -106,6 +114,7 @@ export function setup(databaseUrl = 'postgresql://unused@localhost:1/none'): Tes
     app: buildApp(deps, services),
     services: services.organization,
     catalog: services.catalog,
+    billing: services.billing,
   };
 }
 
@@ -114,7 +123,9 @@ export async function resetDatabase(db: Db) {
     `TRUNCATE organization.organizations, organization.branches, organization.service_hours,
        organization.memberships, organization.invitations, catalog.catalogs, catalog.categories,
        catalog.items, catalog.modifier_groups, catalog.modifier_options,
-       catalog.item_modifier_groups, catalog.branch_item_states, outbox_events, processed_events
+       catalog.item_modifier_groups, catalog.branch_item_states, billing.subscriptions,
+       billing.plan_periods, billing.usage_records, billing.invoices, billing.invoice_lines,
+       billing.payments, outbox_events, processed_events
        CASCADE`,
   );
 }

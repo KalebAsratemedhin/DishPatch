@@ -15,6 +15,8 @@ export const sharedKeys = {
   /** Cached by the gateway; deleted by merchant whenever the membership changes. */
   membership: (userId: string, organizationId: string) =>
     cacheKey('gateway', 'membership', userId, organizationId),
+  /** Cached by the gateway; deleted by merchant when the plan or its payment status changes. */
+  entitlements: (organizationId: string) => cacheKey('merchant', 'entitlements', organizationId),
   /** Cached by the gateway (by SHA-256 of the key); deleted by identity when the key is revoked. */
   apiKey: (keyHash: string) => cacheKey('gateway', 'api-key', keyHash),
 } as const;

@@ -12,6 +12,7 @@ import { useNow } from '@/components/orders/use-now';
 import { PageHeader } from '@/components/page-header';
 import { AVAILABILITY_LABELS, AVAILABILITY_TONES, VEHICLE_LABELS } from '@/lib/workforce';
 import { useDispatchBoardQuery, useOpsZonesQuery } from '@/store/api/logistics-api';
+import { DispatchMap } from './dispatch-map';
 import { DeliverySheet } from './delivery-sheet';
 import { DELIVERY_STATUS_LABELS, FAILURE_LABELS, relative, time } from './labels';
 import { SettingsDialog } from './settings-dialog';
@@ -54,6 +55,8 @@ export function DispatchBoard() {
           </div>
         }
       />
+
+      <DispatchMap board={data} onOpen={setOpen} />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-start">
         <div className="grid gap-6">

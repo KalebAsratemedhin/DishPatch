@@ -7,10 +7,12 @@ import { registerConsumers } from './consumers/index.js';
 import { createDb } from './infra/db.js';
 import { createCloudinaryDocuments, parseCloudinaryUrl } from './infra/documents.js';
 import { createEventPublisher } from './infra/events.js';
+import { createRedisLiveDeliveries } from './infra/live.js';
 import { createRedisLocations, createRedisLocks } from './infra/locations.js';
 import { createMerchantClient } from './infra/merchant.js';
 import { createOsrmRouting, noRouting } from './infra/routing.js';
 import { createDispatch } from './modules/dispatch/index.js';
+import { createTracking } from './modules/tracking/index.js';
 import { createWorkforce } from './modules/workforce/index.js';
 
 const logger = createLogger({
@@ -32,6 +34,7 @@ if (!documents.enabled) {
   logger.warn('CLOUDINARY_URL is not set: couriers can’t upload documents');
 }
 const locations = createRedisLocations(redis);
+const live = createRedisLiveDeliveries(redis, logger);
 const dispatch = createDispatch({
   db,
   events,
@@ -39,6 +42,7 @@ const dispatch = createDispatch({
   logger,
   locations,
   locks: createRedisLocks(redis),
+  live,
   merchant: createMerchantClient({
     baseUrl: config.MERCHANT_SERVICE_URL,
     token: config.INTERNAL_API_TOKEN,
@@ -54,6 +58,7 @@ const dispatch = createDispatch({
           userAgent: 'Dishpatch logistics-service',
         }),
 });
+const tracking = createTracking({ db, dispatch, live, locations, logger });
 const workforce = createWorkforce({ db, events, documents, logger, dispatch });
 
 await registerConsumers({ bus, db, logger, events, dispatch });
@@ -76,6 +81,7 @@ const app = buildApp(
   },
   workforce,
   dispatch,
+  tracking,
 );
 
 // Clocks out forgotten shifts and marks no-shows. Free instances sleep when idle; the sweep
@@ -102,12 +108,24 @@ const dispatcher = setInterval(() => {
 }, config.DISPATCH_TICK_SECONDS * 1000);
 dispatcher.unref();
 
+// Courier trail samples are written in batches; trails older than 30 days are deleted.
+const trailWriter = setInterval(() => void tracking.flush(), 15_000);
+trailWriter.unref();
+const trailCleaner = setInterval(() => {
+  tracking.clean().catch((err: unknown) => logger.warn({ err }, 'Trail cleanup failed'));
+}, 60 * 60_000);
+trailCleaner.unref();
+
 startServer(app, {
   port: config.PORT,
   logger,
   onShutdown: [
     () => clearInterval(sweeper),
     () => clearInterval(dispatcher),
+    () => clearInterval(trailWriter),
+    () => clearInterval(trailCleaner),
+    () => tracking.flush(),
+    () => live.close(),
     () => relay.stop(),
     () => bus.close(),
     () => redis.quit(),

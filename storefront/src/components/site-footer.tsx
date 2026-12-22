@@ -1,12 +1,6 @@
-import { connection } from 'next/server';
 import Link from 'next/link';
+import { dashboardUrl } from '@/lib/dashboard-url';
 import { Brand } from './brand';
-
-/** Read when the page is served (not at build), so one image works anywhere. */
-async function dashboardUrl() {
-  await connection();
-  return (process.env.DASHBOARD_URL ?? 'http://localhost:3000').replace(/\/$/, '');
-}
 
 export async function SiteFooter() {
   const dashboard = await dashboardUrl();

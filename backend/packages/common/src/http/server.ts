@@ -29,7 +29,10 @@ export function startServer(app: Express, options: StartServerOptions): Server {
     }, shutdownTimeoutMs);
     forceExit.unref();
 
+    // Event streams never end by themselves: cut what's still open, so the hooks get to run.
+    const cutStreams = setTimeout(() => server.closeAllConnections(), shutdownTimeoutMs / 3);
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    clearTimeout(cutStreams);
     for (const hook of onShutdown) {
       try {
         await hook();

@@ -1,6 +1,7 @@
 import type { Logger, Mailer } from '@dishpatch/common';
 import type { Db } from '../../infra/db.js';
 import type { EventPublisher } from '../../infra/events.js';
+import type { Billing } from '../billing/index.js';
 import type { Geocoder } from '../../infra/geocoder.js';
 
 /** Drops the gateway's cached copy of a membership so a change applies at once. */
@@ -17,6 +18,8 @@ export interface OrganizationDeps {
   logger: Logger;
   /** Frontend URL, for links in emails. */
   appUrl: string;
+  /** Starts new organizations' subscriptions and holds them to their plan's limits. */
+  billing: Pick<Billing, 'start' | 'assertRoomFor' | 'plans'>;
   /** Called after a branch's details or hours change (e.g. to drop its cached menu). */
   onBranchChanged?: (branchId: string) => Promise<void>;
 }

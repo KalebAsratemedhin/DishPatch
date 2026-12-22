@@ -21,9 +21,12 @@ import { errorMessage } from '@dishpatch/ui/lib/api-error';
 import { formatDelta, formatMoney } from '@dishpatch/ui/lib/money';
 import { channelLabel, clockTime, statusLabel, STATUS_LABELS, STATUS_TONE } from '@/lib/orders';
 import { cn } from '@dishpatch/ui/lib/utils';
+import { MessageList } from '@/components/notifications/message-list';
+import { useCustomerMessagesQuery } from '@/store/api/notifications-api';
 import { useGetOrderQuery, useSetPrepTimeMutation, type BoardArgs } from '@/store/api/orders-api';
 import { CourierLine } from './courier-line';
 import { OrderActions } from './order-actions';
+import { OrderTracking } from './order-tracking';
 
 /** Everything about one order, with its actions and the full timeline. */
 export function OrderDrawer({
@@ -187,6 +190,7 @@ function Details({ order }: { order: OrderDetail }) {
             <CourierLine order={order} detailed />
           </div>
         )}
+        <OrderTracking order={order} />
         {order.deliveryAddress ? (
           <div className="flex gap-2">
             <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
@@ -230,6 +234,8 @@ function Details({ order }: { order: OrderDetail }) {
         )}
       </Section>
 
+      {order.customer.email && <CustomerEmails order={order} />}
+
       <Section title="Timeline">
         <ol className="grid gap-0">
           {order.history.map((entry, i) => (
@@ -263,5 +269,19 @@ function Details({ order }: { order: OrderDetail }) {
         </ol>
       </Section>
     </div>
+  );
+}
+
+/** What this customer was told, and whether it reached them. */
+function CustomerEmails({ order }: { order: OrderDetail }) {
+  const { data } = useCustomerMessagesQuery(
+    { organizationId: order.organizationId, orderId: order.id },
+    { pollingInterval: 15_000 },
+  );
+  if (!data?.length) return null;
+  return (
+    <Section title="Emails to the customer">
+      <MessageList messages={data} />
+    </Section>
   );
 }

@@ -16,7 +16,7 @@ export function WorkPanel() {
     skipPollingIfUnfocused: false,
   });
   const onShift = Boolean(work.data && work.data.availability !== 'offline');
-  const location = useShareLocation(onShift);
+  const location = useShareLocation(onShift, Boolean(work.data?.job));
   if (!work.data || !onShift) return null;
   const { offer, job, availability } = work.data;
   return (
@@ -28,7 +28,7 @@ export function WorkPanel() {
       ) : availability === 'available' ? (
         <Waiting location={location} />
       ) : null}
-      <LocationNote state={location} />
+      <LocationNote state={location} onJob={Boolean(job)} />
     </div>
   );
 }
@@ -44,12 +44,14 @@ function Waiting({ location }: { location: LocationState }) {
   );
 }
 
-function LocationNote({ state }: { state: LocationState }) {
+function LocationNote({ state, onJob }: { state: LocationState; onJob: boolean }) {
   if (state === 'on') {
     return (
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <LocateFixed className="size-3.5 text-success" /> Sharing your location while you’re on
-        shift
+        <LocateFixed className="size-3.5 shrink-0 text-success" />
+        {onJob
+          ? 'The restaurant and customer can follow you until you finish this job. Keep this page open.'
+          : 'Sharing your location while you’re on shift'}
       </p>
     );
   }

@@ -66,6 +66,28 @@ function info(branch: BranchRow): BranchInfo {
   };
 }
 
+/** What billing needs to know about an organization. */
+export function createOrganizationDirectory(db: Db) {
+  return {
+    /** Its name and its owners' addresses; null when it doesn't exist. */
+    async contact(organizationId: string) {
+      const org = await db.organization.findUnique({
+        where: { id: organizationId },
+        select: {
+          name: true,
+          memberships: {
+            where: { role: 'org_owner' },
+            select: { email: true },
+            orderBy: { createdAt: 'asc' },
+          },
+        },
+      });
+      return org && { name: org.name, ownerEmails: org.memberships.map((m) => m.email) };
+    },
+    branchCount: (organizationId: string) => db.branch.count({ where: { organizationId } }),
+  };
+}
+
 export function createBranchDirectory(db: Db): BranchDirectory {
   return {
     async find(branchId) {

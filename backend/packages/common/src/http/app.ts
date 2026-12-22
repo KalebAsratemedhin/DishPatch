@@ -1,4 +1,4 @@
-import express, { type Express } from 'express';
+import express, { type Express, type Request } from 'express';
 import { pinoHttp } from 'pino-http';
 import { getCorrelationId } from '../context.js';
 import type { Logger } from '../logger.js';
@@ -28,6 +28,8 @@ export interface CreateAppOptions {
   beforeAuth?: (app: Express) => void;
   /** Parse JSON bodies (disable in the gateway, which streams bodies to services). */
   parseJson?: boolean;
+  /** Paths whose unparsed body is kept in `req.rawBody` (webhooks signed over the exact bytes). */
+  rawBodyPaths?: string[];
 }
 
 const READINESS_TIMEOUT_MS = 3_000;
@@ -86,7 +88,16 @@ export function createApp(options: CreateAppOptions): Express {
     app.use(requireInternalToken(internalToken));
     app.use(attachActor(internalToken));
   }
-  if (options.parseJson !== false) app.use(express.json({ limit: '1mb' }));
+  if (options.parseJson !== false) {
+    app.use(
+      express.json({
+        limit: '1mb',
+        verify: (req: Request, _res, body) => {
+          if (options.rawBodyPaths?.includes(req.path)) req.rawBody = body;
+        },
+      }),
+    );
+  }
 
   routes?.(app);
 

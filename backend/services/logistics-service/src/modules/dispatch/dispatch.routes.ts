@@ -11,7 +11,6 @@ import {
   dispatchBoardQuery,
   dispatchSettingsBody,
   failDeliveryBody,
-  locationBody,
   releaseDeliveryBody,
 } from '@dishpatch/contracts';
 import { Router, type Request } from 'express';
@@ -25,7 +24,7 @@ function ops(req: Request): OpsActor {
   return { userId: user.userId, name: user.name };
 }
 
-/** The courier's jobs: offers, the active delivery's steps, and their location while on shift. */
+/** The courier's jobs: offers and the active delivery's steps. */
 export function courierDispatchRoutes(dispatch: Dispatch) {
   const router = Router();
   const me = (req: Request) => requireUser(req).userId;
@@ -33,10 +32,6 @@ export function courierDispatchRoutes(dispatch: Dispatch) {
   router.get('/courier/work', async (req, res) => {
     res.set('cache-control', 'no-store');
     res.json(await dispatch.work(me(req)));
-  });
-  router.put('/courier/location', validateBody(locationBody), async (req, res) => {
-    await dispatch.shareLocation(me(req), req.body);
-    res.status(204).end();
   });
   router.post('/courier/offers/:id/accept', async (req, res) => {
     res.json(await dispatch.acceptOffer(me(req), idParam(req.params.id, 'Offer not found')));

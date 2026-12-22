@@ -16,6 +16,7 @@ export type { MembershipCache, OrganizationDeps } from './deps.js';
 
 export {
   createBranchDirectory,
+  createOrganizationDirectory,
   type BranchDirectory,
   type BranchInfo,
   type ListedBranch,

@@ -5,10 +5,18 @@ export interface Email {
   subject: string;
   text: string;
   html?: string;
+  /** Shown as the sender instead of the default name (the address stays the same). */
+  fromName?: string;
+  replyTo?: string;
+}
+
+export interface SentEmail {
+  /** The provider's id, which its delivery webhooks refer to. Null when nothing was sent. */
+  messageId: string | null;
 }
 
 export interface Mailer {
-  send(email: Email): Promise<void>;
+  send(email: Email): Promise<SentEmail | void>;
 }
 
 export interface MailerOptions {
@@ -43,14 +51,15 @@ export function createMailer({
             : { to: email.to, subject: email.subject },
           'Email not sent (no BREVO_API_KEY)',
         );
-        return;
+        return { messageId: null };
       }
       const response = await fetchFn(BREVO_URL, {
         method: 'POST',
         headers: { 'api-key': brevoApiKey, 'content-type': 'application/json' },
         body: JSON.stringify({
-          sender: from,
+          sender: email.fromName ? { ...from, name: email.fromName } : from,
           to: [{ email: email.to }],
+          ...(email.replyTo ? { replyTo: { email: email.replyTo } } : {}),
           subject: email.subject,
           textContent: email.text,
           htmlContent:
@@ -61,6 +70,9 @@ export function createMailer({
       if (!response.ok) {
         throw new Error(`Brevo responded ${response.status}: ${await response.text()}`);
       }
+      // The email is on its way whatever the body says: a bad one must not cause a resend.
+      const body = (await response.json().catch(() => null)) as { messageId?: string } | null;
+      return { messageId: body?.messageId ?? null };
     },
   };
 }

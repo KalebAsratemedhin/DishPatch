@@ -5,6 +5,12 @@ export { SERVICE } from './service.js';
 
 loadDotEnv();
 
+/** Unset and empty both mean "not configured". */
+const optionalSecret = z
+  .string()
+  .optional()
+  .transform((value) => value || undefined);
+
 export const config = loadConfig(
   baseEnvSchema.extend({
     PORT: z.coerce.number().int().positive().default(4002),
@@ -19,6 +25,10 @@ export const config = loadConfig(
     /** Nominatim's usage policy asks for a User-Agent naming the application (add a contact URL). */
     GEOCODER_USER_AGENT: z.string().min(1).default('Dishpatch/0.1'),
     NOMINATIM_URL: z.url().default('https://nominatim.openstreetmap.org'),
+    /** Stripe's secret key (sk_test_… outside production). Without it, nothing is charged. */
+    STRIPE_SECRET_KEY: optionalSecret,
+    /** Signs Stripe's webhook calls (whsec_…). */
+    STRIPE_WEBHOOK_SECRET: optionalSecret,
     /** cloudinary://<api_key>:<api_secret>@<cloud_name>. Without it, menu items have no images. */
     CLOUDINARY_URL: z
       .string()

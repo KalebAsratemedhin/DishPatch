@@ -5,8 +5,8 @@ import type { Request, RequestHandler, Response } from 'express';
 
 export interface RateLimitOptions {
   redis: Redis;
-  /** Requests allowed per minute for one key. */
-  limitPerMinute: number;
+  /** Requests allowed per minute for one key; a function when it depends on who is calling. */
+  limitPerMinute: number | ((res: Response) => Promise<number>);
   /** The bucket a request counts against; null skips the limit for it. */
   key: (req: Request, res: Response) => string | null;
   logger: Logger;
@@ -26,8 +26,9 @@ export function rateLimiter({
       return;
     }
     try {
-      const result = await rateLimit(redis, bucket, limitPerMinute, 60);
-      res.setHeader('RateLimit-Limit', limitPerMinute);
+      const limit = typeof limitPerMinute === 'number' ? limitPerMinute : await limitPerMinute(res);
+      const result = await rateLimit(redis, bucket, limit, 60);
+      res.setHeader('RateLimit-Limit', limit);
       res.setHeader('RateLimit-Remaining', result.remaining);
       res.setHeader('RateLimit-Reset', result.resetSeconds);
       if (!result.allowed) {

@@ -1,13 +1,15 @@
 'use client';
 
-import type { DispatchCandidate } from '@dishpatch/contracts';
+import type { DeliveryDetail, DispatchCandidate } from '@dishpatch/contracts';
 import { Badge } from '@dishpatch/ui/components/badge';
 import { Button } from '@dishpatch/ui/components/button';
+import { LiveMap, type MapMarker } from '@dishpatch/ui/components/live-map';
 import { Sheet } from '@dishpatch/ui/components/sheet';
 import { Skeleton } from '@dishpatch/ui/components/skeleton';
 import { errorMessage } from '@dishpatch/ui/lib/api-error';
 import { cn } from '@dishpatch/ui/lib/utils';
 import { Camera, MapPin, Store, UserMinus, UserPlus } from 'lucide-react';
+import { useMemo } from 'react';
 import { toast } from 'sonner';
 import { AVAILABILITY_LABELS, VEHICLE_LABELS } from '@/lib/workforce';
 import {
@@ -15,6 +17,7 @@ import {
   useDeliveryCandidatesQuery,
   useDeliveryProofMutation,
   useDeliveryQuery,
+  useDeliveryTrailQuery,
   useUnassignDeliveryMutation,
 } from '@/store/api/logistics-api';
 import { DELIVERY_STATUS_LABELS, FAILURE_LABELS, time } from './labels';
@@ -61,6 +64,7 @@ export function DeliverySheet({ id, onClose }: { id: string; onClose: () => void
         <Skeleton className="h-64 rounded-2xl" />
       ) : (
         <div className="grid gap-6">
+          <Route delivery={d} />
           <div className="grid gap-3 text-sm">
             <Place
               icon={Store}
@@ -194,6 +198,26 @@ export function DeliverySheet({ id, onClose }: { id: string; onClose: () => void
       )}
     </Sheet>
   );
+}
+
+/** Pickup, drop-off, and where the courier has been so far. */
+function Route({ delivery: d }: { delivery: DeliveryDetail }) {
+  const moving = d.courier !== null && !['delivered', 'failed', 'cancelled'].includes(d.status);
+  const trail = useDeliveryTrailQuery(d.id, { pollingInterval: moving ? 10_000 : 0 });
+  const points = trail.data?.points;
+  const { pickup, dropoff } = d;
+  const courier = moving ? d.courier?.name : undefined;
+  const markers = useMemo((): MapMarker[] => {
+    const at = points?.at(-1);
+    return [
+      { id: 'pickup', kind: 'restaurant', position: pickup.location, label: pickup.name },
+      { id: 'dropoff', kind: 'home', position: dropoff.location, label: dropoff.name },
+      ...(courier && at
+        ? [{ id: 'courier', kind: 'courier' as const, position: at, label: courier }]
+        : []),
+    ];
+  }, [points, pickup, dropoff, courier]);
+  return <LiveMap markers={markers} path={points} label="Map of the delivery" className="h-60" />;
 }
 
 function Place({

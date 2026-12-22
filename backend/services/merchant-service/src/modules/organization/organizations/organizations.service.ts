@@ -21,7 +21,8 @@ export type UpdateOrganizationInput = z.output<typeof updateOrganizationBody>;
 export function createOrganizationsService({
   db,
   events,
-}: Pick<OrganizationDeps, 'db' | 'events'>) {
+  billing,
+}: Pick<OrganizationDeps, 'db' | 'events' | 'billing'>) {
   return {
     /** Organizations a user belongs to, with their role in each. */
     async listForUser(userId: string): Promise<MyOrganization[]> {
@@ -61,6 +62,7 @@ export function createOrganizationsService({
           ),
           membershipChangedEvent(membership, 'added'),
         ]);
+        await billing.start(tx, org.id);
         return org;
       });
       events.notify();
@@ -83,15 +85,20 @@ export function createOrganizationsService({
 
     /** Every organization (platform admins). */
     async listAll(): Promise<OrganizationOverview[]> {
-      const organizations = await db.organization.findMany({
-        include: { _count: { select: { branches: true, memberships: true } } },
-        orderBy: { createdAt: 'desc' },
-        take: 500,
-      });
+      const [organizations, plans] = await Promise.all([
+        db.organization.findMany({
+          include: { _count: { select: { branches: true, memberships: true } } },
+          orderBy: { createdAt: 'desc' },
+          take: 500,
+        }),
+        billing.plans(),
+      ]);
       return organizations.map((o) => ({
         ...toOrganization(o),
         branchCount: o._count.branches,
         memberCount: o._count.memberships,
+        plan: plans.get(o.id)?.plan ?? 'starter',
+        billingStatus: plans.get(o.id)?.status ?? 'active',
       }));
     },
   };

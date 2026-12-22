@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
 import { sharedKeys, type Redis } from '@dishpatch/cache';
 import { AppError, createInternalClient, type Logger } from '@dishpatch/common';
-import type { ApiKeyVerification, MembershipLookup } from '@dishpatch/contracts';
+import type { ApiKeyVerification, Entitlements, MembershipLookup } from '@dishpatch/contracts';
 import type { GatewayAuth } from './authenticate.js';
 
 const MEMBERSHIP_TTL_SECONDS = 60;
 const API_KEY_TTL_SECONDS = 300;
+const ENTITLEMENTS_TTL_SECONDS = 300;
 const NONE = 'none';
 
 export interface LookupOptions {
@@ -99,5 +100,35 @@ export function createGatewayAuth(options: LookupOptions): GatewayAuth {
           orNull(merchant<MembershipLookup>(`/internal/memberships/${userId}/${organizationId}`)),
       );
     },
+  };
+}
+
+/**
+ * What an organization's plan allows (merchant-service), or null when that can't be found out:
+ * a plan limit is no reason to turn requests away.
+ */
+export function createEntitlementsLookup(
+  options: Pick<LookupOptions, 'redis' | 'logger' | 'internalToken' | 'merchantUrl'>,
+) {
+  const merchant = createInternalClient({
+    baseUrl: options.merchantUrl,
+    token: options.internalToken,
+    timeoutMs: 2_000,
+  });
+  return async (organizationId: string): Promise<Entitlements | null> => {
+    try {
+      return await cached(
+        options.redis,
+        sharedKeys.entitlements(organizationId),
+        ENTITLEMENTS_TTL_SECONDS,
+        () => orNull(merchant<Entitlements>(`/internal/entitlements/${organizationId}`)),
+      );
+    } catch (err) {
+      options.logger.warn(
+        { err: err instanceof Error ? err.message : err, organizationId },
+        'Plan lookup failed',
+      );
+      return null;
+    }
   };
 }

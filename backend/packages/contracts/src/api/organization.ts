@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ORG_ROLES, type OrgRole } from '../auth.js';
+import type { PlanId, SubscriptionStatus } from './billing.js';
 import { emailSchema } from './identity.js';
 
 /** Optional text; blank counts as absent. */
@@ -170,4 +171,6 @@ export interface MembershipLookup {
 export interface OrganizationOverview extends Organization {
   branchCount: number;
   memberCount: number;
+  plan: PlanId;
+  billingStatus: SubscriptionStatus;
 }

@@ -8,7 +8,7 @@ generator client {
 datasource db {
   provider = "postgresql"
   // One Postgres schema per module (public holds the outbox and processed events).
-  schemas  = ["public", "workforce", "dispatch"]
+  schemas  = ["public", "workforce", "dispatch", "tracking"]
 }
 
 /// Transactional outbox: events written with the change that produced them, published by the relay.
@@ -51,6 +51,8 @@ model Zone {
   radiusKm  Float    @map("radius_km")
   timezone  String
   active    Boolean  @default(true)
+  /// Added to the price of each delivery here (billing's minor units).
+  surchargeMinor Int @default(0) @map("surcharge_minor")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -356,6 +358,11 @@ model Delivery {
   proofResourceType String?        @map("proof_resource_type")
   completionNote    String?        @map("completion_note")
   cancelReason      String?        @map("cancel_reason")
+  /// Cancelled because the restaurant delivers this order itself.
+  selfDelivery      Boolean        @default(false) @map("self_delivery")
+  /// The customer's tracking link: unguessable, and dead after trackingExpiresAt.
+  trackingToken     String?        @unique @map("tracking_token")
+  trackingExpiresAt DateTime?      @map("tracking_expires_at") @db.Timestamptz
   createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz
   updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -435,4 +442,21 @@ model EtaFactor {
   @@id([zoneId, hour])
   @@map("eta_factors")
   @@schema("dispatch")
+}
+
+// ---------------------------------------------------------------------------------------------
+// tracking: where couriers went. Latest positions live in Redis; these are thinned-out samples.
+// ---------------------------------------------------------------------------------------------
+
+model TrailPoint {
+  id         BigInt   @id @default(autoincrement())
+  deliveryId String   @map("delivery_id") @db.Uuid
+  lat        Float
+  lng        Float
+  at         DateTime @db.Timestamptz
+
+  @@index([deliveryId, at])
+  @@index([at])
+  @@map("trail_points")
+  @@schema("tracking")
 }

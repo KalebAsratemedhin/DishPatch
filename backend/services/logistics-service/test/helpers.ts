@@ -4,6 +4,7 @@ import { buildApp } from '../src/app.js';
 import { createDb, type Db } from '../src/infra/db.js';
 import type { BranchLookup } from '@dishpatch/contracts';
 import { createCloudinaryDocuments } from '../src/infra/documents.js';
+import { createMemoryLiveDeliveries } from '../src/infra/live.js';
 import {
   createMemoryLocations,
   createMemoryLocks,
@@ -11,6 +12,7 @@ import {
 } from '../src/infra/locations.js';
 import type { Routing } from '../src/infra/routing.js';
 import { createDispatch, type Dispatch } from '../src/modules/dispatch/index.js';
+import { createTracking, type Tracking } from '../src/modules/tracking/index.js';
 import { createWorkforce, type Workforce } from '../src/modules/workforce/index.js';
 
 export const token = 'test-internal-token-123';
@@ -20,6 +22,7 @@ export interface TestContext {
   db: Db;
   workforce: Workforce;
   dispatch: Dispatch;
+  tracking: Tracking;
   locations: CourierLocations;
   /** Branches the fake merchant knows. */
   branches: Map<string, BranchLookup>;
@@ -59,19 +62,23 @@ export function setup(databaseUrl = 'postgresql://unused@localhost:1/none'): Tes
     route: async () => (road.seconds === null ? null : { seconds: road.seconds, meters: 1000 }),
   };
   const locations = createMemoryLocations();
+  const live = createMemoryLiveDeliveries();
   const dispatch = createDispatch({
     ...deps,
     routing,
     locations,
     locks: createMemoryLocks(),
+    live,
     merchant: { branch: async (id) => branches.get(id) ?? null },
   });
+  const tracking = createTracking({ ...deps, dispatch, live, locations });
   const workforce = createWorkforce({ ...deps, dispatch });
   return {
-    app: buildApp(deps, workforce, dispatch),
+    app: buildApp(deps, workforce, dispatch, tracking),
     db,
     workforce,
     dispatch,
+    tracking,
     locations,
     branches,
     routing: road,
@@ -82,7 +89,7 @@ export function setup(databaseUrl = 'postgresql://unused@localhost:1/none'): Tes
 
 export async function resetDatabase(db: Db) {
   await db.$executeRawUnsafe(
-    `TRUNCATE dispatch.delivery_offers, dispatch.delivery_status_changes, dispatch.deliveries,
+    `TRUNCATE tracking.trail_points, dispatch.delivery_offers, dispatch.delivery_status_changes, dispatch.deliveries,
        dispatch.dispatch_settings, dispatch.eta_factors, workforce.shift_assignments, workforce.shifts, workforce.shift_templates,
        workforce.courier_documents, workforce.courier_status_changes, workforce.couriers,
        workforce.zones, public.outbox_events, public.processed_events CASCADE`,

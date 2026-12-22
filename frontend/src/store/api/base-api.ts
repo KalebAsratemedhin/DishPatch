@@ -65,6 +65,10 @@ export const TAGS = [
   'CourierWork',
   'Dispatch',
   'DispatchSettings',
+  'Notifications',
+  'NotificationSettings',
+  'CustomerMessages',
+  'Billing',
 ] as const;
 
 /**

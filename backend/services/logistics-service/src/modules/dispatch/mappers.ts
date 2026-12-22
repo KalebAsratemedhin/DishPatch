@@ -4,6 +4,7 @@ import type {
   Delivery as DeliveryDto,
   DeliveryDetail,
   DeliveryPlace,
+  DeliveryTracking,
   FailureReason,
   Vehicle,
 } from '@dishpatch/contracts';
@@ -139,5 +140,37 @@ export function toCourierJob(d: Delivery, proofRequired: boolean): CourierJob {
     pickupEtaAt: d.pickupEtaAt?.toISOString() ?? null,
     dropoffEtaAt: d.dropoffEtaAt?.toISOString() ?? null,
     proofRequired,
+  };
+}
+
+/** A tracking page's view, but for the courier's position (the tracking module adds it). */
+export type TrackingView = Omit<DeliveryTracking, 'position'>;
+
+export function toTracking(
+  d: Delivery & { courier: Courier | null; history: DeliveryStatusChange[] },
+): TrackingView {
+  const pickup = place(d.pickup);
+  const timeline: TrackingView['timeline'] = [];
+  for (const h of [...d.history].sort((a, b) => a.at.getTime() - b.at.getTime())) {
+    // Back in the pool: what the previous courier did no longer counts.
+    if (h.toStatus === 'pending_assignment') timeline.length = 0;
+    timeline.push({ status: h.toStatus, at: h.at.toISOString() });
+  }
+  return {
+    orderNumber: d.orderNumber,
+    restaurant: { name: d.restaurantName, phone: pickup.phone, location: pickup.location },
+    dropoff: { lat: d.dropoffLat, lng: d.dropoffLng },
+    status: d.status,
+    selfDelivery: d.selfDelivery,
+    readyAt: d.readyAt.toISOString(),
+    courier: d.courier
+      ? {
+          name: d.courier.name.trim().split(/\s+/)[0]!,
+          vehicle: d.courier.vehicle as Vehicle,
+        }
+      : null,
+    pickupEtaAt: d.pickupEtaAt?.toISOString() ?? null,
+    dropoffEtaAt: d.dropoffEtaAt?.toISOString() ?? null,
+    timeline,
   };
 }
