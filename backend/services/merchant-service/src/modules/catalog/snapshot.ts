@@ -115,6 +115,8 @@ export function presentMenu(menu: BranchMenu, at: Date): PublicMenu {
     restaurantId: menu.branch.organizationId,
     restaurantName: menu.branch.organizationName,
     address: menu.branch.address,
+    location: menu.branch.location,
+    deliveryRadiusKm: menu.branch.deliveryRadiusKm,
     phone: menu.branch.phone,
     timezone: menu.branch.timezone,
     acceptingOrders: menu.branch.active,

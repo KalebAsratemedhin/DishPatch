@@ -24,7 +24,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { EmptyState } from '@/components/empty-state';
 import { AddressSearch } from '@/components/maps/address-search';
-import { LocationMap } from '@/components/maps/location-map';
+import { LocationMap } from '@dishpatch/ui/components/location-map';
 import { PageHeader } from '@/components/page-header';
 import {
   useCreateZoneMutation,

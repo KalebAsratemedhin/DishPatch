@@ -5,6 +5,7 @@ import {
   MAX_CUSTOMER_ADDRESSES,
   type CustomerAddress,
   type CustomerAddressBody,
+  type GeoPoint,
 } from '@dishpatch/contracts';
 import { Badge } from '@dishpatch/ui/components/badge';
 import { Button } from '@dishpatch/ui/components/button';
@@ -24,6 +25,7 @@ import { validate, type FieldErrors } from '@dishpatch/ui/lib/form';
 import { Briefcase, Home, MapPin, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
+import { AddressMap } from './address-map';
 import {
   useAddAddressMutation,
   useAddressesQuery,
@@ -191,6 +193,8 @@ function AddressDialog({
     country: address?.country ?? '',
     instructions: address?.instructions ?? '',
   });
+  // The pin: where couriers go. Without one, the address is looked up when an order is placed.
+  const [location, setLocation] = useState<GeoPoint | null>(address?.location ?? null);
   const [isDefault, setIsDefault] = useState(address?.isDefault ?? first);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -199,11 +203,6 @@ function AddressDialog({
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    // Edits keep a known location only if the street didn't change.
-    const location =
-      address?.location && address.line1 === form.line1 && address.city === form.city
-        ? address.location
-        : null;
     const result = validate(customerAddressBody, { ...form, location, isDefault });
     setErrors(result.errors ?? {});
     setFormError(null);
@@ -239,6 +238,20 @@ function AddressDialog({
               {...invalid('ad-label', errors.label)}
             />
           </Field>
+          <AddressMap
+            point={location}
+            onPoint={setLocation}
+            onAddress={(found) =>
+              setForm((f) => ({
+                ...f,
+                line1: found.line1,
+                postalCode: found.postalCode ?? '',
+                city: found.city,
+                country: found.country,
+              }))
+            }
+            streetEmpty={form.line1.trim() === ''}
+          />
           <Field id="ad-line1" label="Street address" error={errors.line1}>
             <Input
               id="ad-line1"

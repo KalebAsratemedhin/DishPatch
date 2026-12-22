@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { serviceHoursSchema, type ServiceHours } from './organization.js';
+import { serviceHoursSchema, type GeoPoint, type ServiceHours } from './organization.js';
 
 /**
  * Menus: one catalog per organization (categories, items, reusable modifier groups), with
@@ -234,6 +234,9 @@ export interface PublicMenu {
   restaurantId: string;
   restaurantName: string;
   address: { line1: string; city: string; postalCode: string | null; country: string };
+  /** Where the branch is, and how far it delivers (checkout's map shows the area). */
+  location: GeoPoint;
+  deliveryRadiusKm: number;
   phone: string | null;
   timezone: string;
   /** Taking orders at all (not paused). */

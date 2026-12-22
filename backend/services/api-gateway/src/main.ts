@@ -1,7 +1,7 @@
 import { cacheKey, createRedis } from '@dishpatch/cache';
 import { createLogger, startServer } from '@dishpatch/common';
 import { buildApp } from './app.js';
-import { CREDENTIAL_ROUTES } from './auth/routes.js';
+import { CREDENTIAL_ROUTES, PUBLIC_GEOCODING_ROUTES } from './auth/routes.js';
 import { createGatewayAuth } from './auth/lookups.js';
 import { loadGatewayConfig, SERVICE, serviceTargets } from './config.js';
 import { clientIpResolver, rateLimiter } from './rate-limit.js';
@@ -51,6 +51,15 @@ const app = buildApp({
       key: (req) =>
         CREDENTIAL_ROUTES.test(req.path)
           ? cacheKey('gateway', 'rate', 'auth', clientIp(req))
+          : null,
+      logger,
+    }),
+    rateLimiter({
+      redis,
+      limitPerMinute: config.RATE_LIMIT_GEOCODING_PER_MINUTE,
+      key: (req) =>
+        PUBLIC_GEOCODING_ROUTES.test(req.path)
+          ? cacheKey('gateway', 'rate', 'geocode', clientIp(req))
           : null,
       logger,
     }),

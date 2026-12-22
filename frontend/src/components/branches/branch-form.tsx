@@ -23,7 +23,7 @@ import {
 import { Field, FieldError, FormError, invalid } from '@dishpatch/ui/components/field';
 import { FormCard, SaveBar, SubmitButton } from '@/components/forms/form-section';
 import { AddressSearch } from '@/components/maps/address-search';
-import { LocationMap } from '@/components/maps/location-map';
+import { LocationMap } from '@dishpatch/ui/components/location-map';
 import { Button } from '@dishpatch/ui/components/button';
 import { Input } from '@dishpatch/ui/components/input';
 import { SearchSelect } from '@dishpatch/ui/components/search-select';

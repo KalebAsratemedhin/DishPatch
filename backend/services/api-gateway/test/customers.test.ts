@@ -47,6 +47,11 @@ describe('customer routes', () => {
     expect(customerMayCall('PUT', `/order/customer/orders/${BRANCH}/review`)).toBe(true);
     expect(isPublicRoute('GET', `/order/public/restaurants/${BRANCH}/reviews`)).toBe(true);
     expect(isPublicRoute('GET', '/order/public/ratings')).toBe(true);
+    // Placing a delivery address on the map at checkout, guests included.
+    expect(isPublicRoute('GET', '/merchant/public/geocoding/search')).toBe(true);
+    expect(isPublicRoute('GET', '/merchant/public/geocoding/reverse')).toBe(true);
+    expect(customerMayCall('GET', '/merchant/public/geocoding/search')).toBe(true);
+    expect(isPublicRoute('GET', '/merchant/geocoding/search')).toBe(false);
     expect(customerMayCall('DELETE', `/order/customer/orders/${BRANCH}/review`)).toBe(false);
     expect(customerMayCall('GET', '/order/orders')).toBe(false);
     expect(customerMayCall('GET', '/merchant/branches')).toBe(false);

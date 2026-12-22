@@ -30,6 +30,8 @@ export const configSchema = baseEnvSchema.extend({
   RATE_LIMIT_CREDENTIALS_PER_MINUTE: z.coerce.number().int().positive().default(20),
   /** Per partner API key. */
   RATE_LIMIT_PER_API_KEY_PER_MINUTE: z.coerce.number().int().positive().default(600),
+  /** Public address lookups per IP (each may reach the shared OpenStreetMap geocoder). */
+  RATE_LIMIT_GEOCODING_PER_MINUTE: z.coerce.number().int().positive().default(20),
   /** After this long without traffic, the next request wakes every backend service. */
   WAKE_AFTER_IDLE_MINUTES: z.coerce.number().positive().default(10),
   ...serviceUrls,

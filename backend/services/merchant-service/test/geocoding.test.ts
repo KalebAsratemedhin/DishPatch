@@ -51,6 +51,28 @@ describe('geocoding routes', () => {
     expect(bad.status).toBe(400);
   });
 
+  it('looks up addresses without signing in for customers placing a delivery pin', async () => {
+    const ctx = setup();
+    const guest = await request(ctx.app)
+      .get('/public/geocoding/search')
+      .query({ q: '10 Greek Street' })
+      .set(HEADERS.internalToken, token);
+    expect(guest.status).toBe(200);
+    expect(guest.body[0]).toMatchObject({ address: { city: 'London' } });
+    const pin = await request(ctx.app)
+      .get('/public/geocoding/reverse')
+      .query({ lat: 51.5, lng: -0.13 })
+      .set(HEADERS.internalToken, token);
+    expect(pin.body.location).toEqual({ lat: 51.5, lng: -0.13 });
+    // Guests are limited per IP at the gateway; signed-in callers still per account here.
+    ctx.limitedUsers.add(olivia.userId);
+    const limited = await request(ctx.app)
+      .get('/public/geocoding/search')
+      .query({ q: 'Greek Street' })
+      .set(as(olivia));
+    expect(limited.status).toBe(429);
+  });
+
   it('limits lookups per user', async () => {
     const ctx = setup();
     ctx.limitedUsers.add(olivia.userId);

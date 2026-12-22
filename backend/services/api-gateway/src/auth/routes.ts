@@ -22,10 +22,15 @@ const PUBLIC_ROUTES: RouteRule[] = [
   { method: 'GET', path: /^\/merchant\/public\/branches\/[^/]+\/menu$/ },
   // The ordering API for restaurants' own websites and apps.
   { method: 'POST', path: /^\/order\/public\/branches\/[^/]+\/orders$/ },
+  // Address search and pin-to-address for delivery addresses (limited per IP).
+  { method: 'GET', path: /^\/merchant\/public\/geocoding\/(search|reverse)$/ },
   // Restaurant ratings and reviews.
   { method: 'GET', path: /^\/order\/public\/ratings$/ },
   { method: 'GET', path: /^\/order\/public\/restaurants\/[^/]+\/reviews$/ },
 ];
+
+/** Public address lookups: each one is a request to the shared OpenStreetMap geocoder. */
+export const PUBLIC_GEOCODING_ROUTES = /^\/merchant\/public\/geocoding\//;
 
 /** Credential endpoints: rate-limited harder per IP (password guessing, email flooding). */
 export const CREDENTIAL_ROUTES =

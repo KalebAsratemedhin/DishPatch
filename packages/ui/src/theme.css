@@ -192,3 +192,31 @@
   font-weight: 600;
   letter-spacing: -0.01em;
 }
+
+/* ---------- Maps (Leaflet + OpenStreetMap) ---------- */
+.dishpatch-map.leaflet-container {
+  font: inherit;
+  font-size: 0.75rem;
+}
+.dishpatch-map .leaflet-control-attribution {
+  border-top-left-radius: 0.5rem;
+  background: rgb(255 247 236 / 0.85);
+  color: var(--color-espresso-soft);
+}
+.dishpatch-map .leaflet-control-attribution a {
+  color: var(--color-espresso);
+}
+.dishpatch-map .leaflet-bar {
+  overflow: hidden;
+  border: 0;
+  border-radius: 0.75rem;
+  box-shadow: 0 6px 20px -8px rgb(43 27 20 / 0.35);
+}
+.dishpatch-map .leaflet-bar a {
+  color: var(--color-espresso);
+}
+.dishpatch-map-pin {
+  border: 0;
+  background: none;
+  filter: drop-shadow(0 6px 6px rgb(43 27 20 / 0.35));
+}

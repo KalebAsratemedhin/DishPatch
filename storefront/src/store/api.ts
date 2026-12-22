@@ -1,4 +1,6 @@
 import type {
+  GeocodeResult,
+  GeoPoint,
   ChangeCustomerEmailBody,
   ChangeCustomerPasswordBody,
   CustomerAddress,
@@ -79,6 +81,19 @@ export const storefrontApi = createApi({
     }),
     getMenu: build.query<PublicMenu, string>({
       query: (branchId) => `/merchant/public/branches/${branchId}/menu`,
+    }),
+    // Address search and pin-to-address (public; limited per visitor). Search runs on Enter or
+    // the button only: the shared OpenStreetMap geocoder doesn't allow search-as-you-type.
+    searchAddress: build.query<GeocodeResult[], string>({
+      query: (q) => ({ url: '/merchant/public/geocoding/search', params: { q } }),
+      keepUnusedDataFor: 600,
+    }),
+    reverseGeocode: build.query<GeocodeResult, GeoPoint>({
+      query: ({ lat, lng }) => ({
+        url: '/merchant/public/geocoding/reverse',
+        params: { lat: lat.toFixed(5), lng: lng.toFixed(5) },
+      }),
+      keepUnusedDataFor: 600,
     }),
     placeOrder: build.mutation<
       PlacedOrder,
@@ -213,6 +228,8 @@ export const storefrontApi = createApi({
 });
 
 export const {
+  useLazySearchAddressQuery,
+  useLazyReverseGeocodeQuery,
   useSearchRestaurantsQuery,
   useGetMenuQuery,
   usePlaceOrderMutation,

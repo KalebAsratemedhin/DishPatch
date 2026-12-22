@@ -2,7 +2,9 @@
 
 import {
   publicOrderBody,
+  type Address,
   type CustomerAddress,
+  type GeoPoint,
   type RatingSummary,
   type CartProblem,
   type Fulfillment,
@@ -49,6 +51,7 @@ import {
   useRestaurantReviewsQuery,
   useSession,
 } from '@/store';
+import { AddressMap } from './address-map';
 import { RestaurantReviews } from './restaurant-reviews';
 import { RatingPill } from './stars';
 
@@ -598,6 +601,8 @@ function Checkout({
     city: '',
     country: '',
     instructions: '',
+    // The pin on the map: where the courier goes (else the address is looked up on submit).
+    location: null as GeoPoint | null,
   });
   const signedIn = session.status === 'signed-in';
   const saved = useAddressesQuery(undefined, { skip: !signedIn }).data ?? [];
@@ -623,12 +628,17 @@ function Checkout({
       channel: 'web',
       fulfillment,
       customer: contact,
-      deliveryAddress: fulfillment !== 'delivery' ? null : chosen ? fromSaved(chosen) : address,
+      deliveryAddress:
+        fulfillment !== 'delivery'
+          ? null
+          : chosen
+            ? fromSaved(chosen)
+            : { ...address, location: address.location ?? undefined },
       items: lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity, optionIds: l.optionIds })),
       notes,
     });
     setErrors(result.errors ?? {});
-    setFormError(result.errors ? 'Check the highlighted details.' : null);
+    setFormError(result.errors ? formErrorFor(result.errors) : null);
     if (!result.data) return;
     localStorage.setItem(CONTACT_KEY, JSON.stringify(contact));
     try {
@@ -656,7 +666,12 @@ function Checkout({
         onProblem();
       }
       if (code === 'ADDRESS_NOT_FOUND' || code === 'OUT_OF_DELIVERY_AREA') {
-        setErrors({ 'deliveryAddress.line1': errorMessage(error) });
+        setErrors({
+          'deliveryAddress.line1':
+            code === 'ADDRESS_NOT_FOUND' && !chosen
+              ? `${errorMessage(error)} Put a pin on the map instead.`
+              : errorMessage(error),
+        });
         setIdempotencyKey(crypto.randomUUID());
       }
       setFormError(errorMessage(error));
@@ -664,8 +679,18 @@ function Checkout({
   }
 
   const err = (path: string) => errors[path];
-  const setField = (key: keyof typeof address) => (e: { target: { value: string } }) =>
-    setAddress((a) => ({ ...a, [key]: e.target.value }));
+  const setField =
+    (key: Exclude<keyof typeof address, 'location'>) => (e: { target: { value: string } }) =>
+      setAddress((a) => ({ ...a, [key]: e.target.value }));
+  // A found address fills the street, postcode, city and country; the flat and courier notes stay.
+  const fillFrom = (found: Address) =>
+    setAddress((a) => ({
+      ...a,
+      line1: found.line1,
+      postalCode: found.postalCode ?? '',
+      city: found.city,
+      country: found.country,
+    }));
 
   return (
     <Sheet
@@ -742,6 +767,17 @@ function Checkout({
           )}
           {fulfillment === 'delivery' && !chosen && (
             <div className="grid gap-3">
+              <AddressMap
+                point={address.location}
+                onPoint={(location) => setAddress((a) => ({ ...a, location }))}
+                onAddress={fillFrom}
+                streetEmpty={address.line1.trim() === ''}
+                area={{
+                  center: menu.location,
+                  radiusKm: menu.deliveryRadiusKm,
+                  label: menu.restaurantName,
+                }}
+              />
               <Field id="co-line1" label="Street address" error={err('deliveryAddress.line1')}>
                 <Input
                   id="co-line1"
@@ -866,13 +902,27 @@ function Checkout({
   );
 }
 
+/** Fields the checkout form highlights; anything else is spelled out above the button. */
+const HIGHLIGHTED = new Set([
+  'customer.name',
+  'customer.email',
+  'customer.phone',
+  'deliveryAddress.line1',
+  'deliveryAddress.city',
+  'deliveryAddress.country',
+]);
+const formErrorFor = (errors: FieldErrors) =>
+  Object.entries(errors).find(([path]) => !HIGHLIGHTED.has(path))?.[1] ??
+  'Check the highlighted details.';
+
+// Saved addresses store missing parts as null; the order body wants them left out.
 const fromSaved = (a: CustomerAddress) => ({
   line1: a.line1,
-  line2: a.line2,
+  line2: a.line2 ?? undefined,
   city: a.city,
-  postalCode: a.postalCode,
+  postalCode: a.postalCode ?? undefined,
   country: a.country,
-  instructions: a.instructions,
+  instructions: a.instructions ?? undefined,
   ...(a.location && { location: a.location }),
 });
 
