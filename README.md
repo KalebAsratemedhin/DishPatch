@@ -313,6 +313,8 @@ Every backend service needs `INTERNAL_API_TOKEN` (the same value everywhere, inc
 
 For delivery reports on customer emails, set `BREVO_WEBHOOK_SECRET` on insights-service and add a transactional webhook in Brevo that points to `<gateway>/api/insights/public/webhooks/brevo/<that secret>`.
 
+Reports start from the events insights-service receives. To include orders from before it did, run `pnpm --filter @dishpatch/insights-service analytics:import` once with every service running (in the container: `node dist/import-history.js`), with `ORDER_SERVICE_URL`, `MERCHANT_SERVICE_URL` and `LOGISTICS_SERVICE_URL` set on insights-service. It is safe to repeat.
+
 For billing, add a webhook in Stripe that points to `<gateway>/api/merchant/public/webhooks/stripe` with the events `checkout.session.completed`, `payment_intent.succeeded` and `payment_intent.payment_failed`, and set its signing secret as `STRIPE_WEBHOOK_SECRET`. Locally, `stripe listen --forward-to localhost:4000/api/merchant/public/webhooks/stripe` prints one.
 
 In production also set `COOKIE_SECURE=true` (the default when `NODE_ENV=production`) and `GEOCODER_USER_AGENT` on merchant-service to identify your deployment to OpenStreetMap's Nominatim, as its usage policy asks. The frontend never calls Nominatim directly: address search and reverse lookups go through merchant-service (`/api/merchant/geocoding/search?q=` and `/reverse?lat=&lng=`), which keeps to 1 request per second across all users, caches answers in Redis and limits each user to 30 lookups a minute. Search runs on Enter, not as you type, as Nominatim's policy requires. Map tiles come straight from `tile.openstreetmap.org` with the attribution shown.

@@ -14,6 +14,7 @@ export interface EmailContent {
     readyAt: Date | null;
     dropoffEtaAt: Date | null;
     trackingUrl: string | null;
+    reviewUrl: string | null;
     problem: { type: ProblemType; reason: string | null } | null;
   };
 }
@@ -103,7 +104,7 @@ function copyFor({ kind, restaurant, order }: EmailContent): Copy {
         subject: `Your order ${number} has been delivered`,
         heading: 'Delivered',
         lines: [`Your order from ${restaurant.name} has been delivered. Enjoy your meal!`],
-        button: null,
+        button: order.reviewUrl ? { label: 'Rate your order', url: order.reviewUrl } : null,
       };
     case 'order_problem': {
       const problem = PROBLEMS[order.problem?.type ?? 'cancelled'];

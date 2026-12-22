@@ -13,6 +13,9 @@ export const config = loadConfig(
     RABBITMQ_URL: z.url(),
     /** Restaurants' names, phones and time zones, for emails (merchant's internal lookup). */
     MERCHANT_SERVICE_URL: z.url().default('http://localhost:4002'),
+    /** Only for importing history from before analytics (src/import-history.ts). */
+    ORDER_SERVICE_URL: z.url().default('http://localhost:4003'),
+    LOGISTICS_SERVICE_URL: z.url().default('http://localhost:4004'),
     /** Frontend URL, for tracking links in emails. */
     APP_URL: z.url().default('http://localhost:3000'),
     /** Without it, emails are only logged. */

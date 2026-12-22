@@ -8,7 +8,7 @@ generator client {
 datasource db {
   provider = "postgresql"
   // One Postgres schema per module (public holds the outbox and processed events).
-  schemas  = ["public", "notifications"]
+  schemas  = ["public", "notifications", "analytics"]
 }
 
 /// Transactional outbox: events written with the change that produced them, published by the relay.
@@ -64,6 +64,8 @@ model OrderInfo {
   readyAt        DateTime? @map("ready_at") @db.Timestamptz
   dropoffEtaAt   DateTime? @map("dropoff_eta_at") @db.Timestamptz
   trackingToken  String?   @map("tracking_token")
+  /// The link to rate the order.
+  reviewToken    String?   @map("review_token")
   createdAt      DateTime  @map("created_at") @db.Timestamptz
 
   messages Message[]
@@ -173,4 +175,141 @@ model AlertRead {
   @@id([userId, feed])
   @@map("alert_reads")
   @@schema("notifications")
+}
+
+// ---------------------------------------------------------------------------------------------
+// analytics: what reports are made of. Facts come from events; hourly rollups from the facts.
+// ---------------------------------------------------------------------------------------------
+
+/// Restaurants' branches, for names and time zones.
+model BranchDimension {
+  id               String  @id @db.Uuid
+  organizationId   String  @map("organization_id") @db.Uuid
+  organizationName String? @map("organization_name")
+  name             String
+  timezone         String
+
+  @@index([organizationId])
+  @@map("branches")
+  @@schema("analytics")
+}
+
+model ZoneDimension {
+  id       String @id @db.Uuid
+  name     String
+  timezone String
+
+  @@map("zones")
+  @@schema("analytics")
+}
+
+/// One row per order, filled in as its events arrive, in whatever order they do.
+model OrderFact {
+  orderId           String    @id @map("order_id") @db.Uuid
+  organizationId    String    @map("organization_id") @db.Uuid
+  branchId          String    @map("branch_id") @db.Uuid
+  /// Null until order.created arrives; the order isn't counted before that.
+  createdAt         DateTime? @map("created_at") @db.Timestamptz
+  /// When it was placed, on the branch's clock.
+  localDate         DateTime? @map("local_date") @db.Date
+  localHour         Int?      @map("local_hour")
+  channel           String?
+  fulfillment       String?
+  currency          String?
+  totalMinor        Int?      @map("total_minor")
+  status            String?
+  statusAt          DateTime? @map("status_at") @db.Timestamptz
+  acceptedAt        DateTime? @map("accepted_at") @db.Timestamptz
+  /// As promised on accepting; later changes don't move it.
+  promisedReadyAt   DateTime? @map("promised_ready_at") @db.Timestamptz
+  readyAt           DateTime? @map("ready_at") @db.Timestamptz
+  /// Delivered, or collected by the customer.
+  completedAt       DateTime? @map("completed_at") @db.Timestamptz
+  zoneId            String?   @map("zone_id") @db.Uuid
+  courierId         String?   @map("courier_id") @db.Uuid
+  assignedAt        DateTime? @map("assigned_at") @db.Timestamptz
+  /// The arrival time given when a courier first took it.
+  promisedDropoffAt DateTime? @map("promised_dropoff_at") @db.Timestamptz
+  /// When the courier was done with it, delivered or not.
+  courierEndedAt    DateTime? @map("courier_ended_at") @db.Timestamptz
+  /// Delivered by a Dishpatch courier.
+  courierDelivered  Boolean   @default(false) @map("courier_delivered")
+  unassigned        Boolean   @default(false)
+  /// From the billing ledger; null when nothing was billed.
+  feeMinor          Int?      @map("fee_minor")
+  surchargeMinor    Int?      @map("surcharge_minor")
+  rating            Int?
+  ratedAt           DateTime? @map("rated_at") @db.Timestamptz
+
+  @@index([branchId, localDate])
+  @@map("orders")
+  @@schema("analytics")
+}
+
+/// A courier's time on a shift.
+model ShiftWork {
+  shiftId   String    @map("shift_id") @db.Uuid
+  courierId String    @map("courier_id") @db.Uuid
+  zoneId    String    @map("zone_id") @db.Uuid
+  startedAt DateTime? @map("started_at") @db.Timestamptz
+  endedAt   DateTime? @map("ended_at") @db.Timestamptz
+  /// The day it started, in the zone's time zone.
+  localDate DateTime? @map("local_date") @db.Date
+
+  @@id([shiftId, courierId])
+  @@index([localDate])
+  @@map("shift_work")
+  @@schema("analytics")
+}
+
+/// Branch-days whose rollups are out of date.
+model DirtyDay {
+  branchId String   @map("branch_id") @db.Uuid
+  date     DateTime @db.Date
+
+  @@id([branchId, date])
+  @@map("dirty_days")
+  @@schema("analytics")
+}
+
+/// Orders placed in one hour at one branch, summed. Always rebuilt a branch-day at a time.
+model HourlyRollup {
+  branchId          String   @map("branch_id") @db.Uuid
+  date              DateTime @db.Date
+  hour              Int
+  channel           String
+  currency          String
+  /// All zeros when no zone has it.
+  zoneId            String   @map("zone_id") @db.Uuid
+  organizationId    String   @map("organization_id") @db.Uuid
+  orders            Int
+  completed         Int
+  rejected          Int
+  cancelled         Int
+  failed            Int
+  revenueMinor      BigInt   @map("revenue_minor")
+  prepCount         Int      @map("prep_count")
+  prepSeconds       BigInt   @map("prep_seconds")
+  prepOnTime        Int      @map("prep_on_time")
+  deliveryCount     Int      @map("delivery_count")
+  deliverySeconds   BigInt   @map("delivery_seconds")
+  /// Deliveries per DELIVERY_TIME_BOUNDS bucket.
+  deliveryTimes     Int[]    @map("delivery_times")
+  courierDeliveries Int      @map("courier_deliveries")
+  promised          Int
+  onTime            Int      @map("on_time")
+  dispatched        Int
+  unassigned        Int
+  busySeconds       BigInt   @map("busy_seconds")
+  billed            Int
+  feeMinor          BigInt   @map("fee_minor")
+  surchargeMinor    BigInt   @map("surcharge_minor")
+  ratings           Int
+  ratingSum         Int      @map("rating_sum")
+
+  @@id([branchId, date, hour, channel, currency, zoneId])
+  @@index([organizationId, date])
+  @@index([date])
+  @@map("hourly_rollups")
+  @@schema("analytics")
 }

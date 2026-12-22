@@ -5,7 +5,7 @@ import { cn } from '@dishpatch/ui/lib/utils';
 import { Bike, ImageIcon, MapPin, ShoppingBag } from 'lucide-react';
 import Link from 'next/link';
 import { useRatingsQuery } from '@/store';
-import { RatingPill } from './stars';
+import { RatingPill } from '@dishpatch/ui/components/stars';
 
 /** Ratings for a list of restaurants, in one request. */
 export function useRatings(restaurants: PublicRestaurant[]) {

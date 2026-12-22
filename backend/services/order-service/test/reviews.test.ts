@@ -7,6 +7,7 @@ import {
   asMember,
   ORG,
   OTHER_ORG,
+  outboxEvents,
   PIZZA,
   resetDatabase,
   SALAD,
@@ -127,11 +128,76 @@ describe.skipIf(!databaseUrl)('reviews (database)', () => {
   it('keeps orders and reviews of closed accounts, unlinked', async () => {
     const id = await order(cara);
     await review(id, cara, { rating: 5, comment: 'Lovely' }).expect(200);
-    await createReviewsService({ db: ctx.db }).forgetCustomer(
-      '00000000-0000-4000-8000-0000000000c1',
-    );
+    await createReviewsService({
+      db: ctx.db,
+      events: { publish: async () => undefined, notify: () => undefined },
+    }).forgetCustomer('00000000-0000-4000-8000-0000000000c1');
     expect((await api().get('/customer/orders').set(cara)).body.orders).toEqual([]);
     const pub = await api().get(`/public/restaurants/${ORG}/reviews`).set(anonymous).expect(200);
     expect(pub.body.reviews[0]).toMatchObject({ author: 'Former customer', comment: 'Lovely' });
+  });
+
+  it('takes reviews from the link in the email, without an account', async () => {
+    const id = await order(anonymous);
+    const [created] = (await outboxEvents(ctx.db)).filter((e) => e.type === 'order.created');
+    const link = (created!.payload as { reviewToken: string }).reviewToken;
+    expect(link).toMatch(/^[\w-]{32}$/);
+    // The restaurant can't review its own orders: it never sees the link.
+    const seen = await api().get(`/orders/${id}`).set(owner).expect(200);
+    expect(JSON.stringify(seen.body)).not.toContain(link);
+
+    const at = `/public/reviews/${link}`;
+    const page = await api().get(at).set(anonymous).expect(200);
+    expect(page.body).toMatchObject({
+      restaurantName: 'Pasta Place',
+      author: 'Cara',
+      courierName: null,
+      review: null,
+      reviewable: true,
+    });
+    expect(page.body.dishes).toHaveLength(2);
+    await api().get('/public/reviews/nope').set(anonymous).expect(404);
+    await api().put(at).set(anonymous).send({ rating: 5, courierRating: 5 }).expect(400);
+
+    // Delivered by a courier: they can be rated too.
+    await ctx.db.order.update({
+      where: { id },
+      data: { deliveryStatus: 'delivered', courierName: 'Ada Lovelace' },
+    });
+    const saved = await api()
+      .put(at)
+      .set(anonymous)
+      .send({ rating: 4, comment: 'Lovely', courierRating: 5 })
+      .expect(200);
+    expect(saved.body).toMatchObject({
+      courierName: 'Ada',
+      review: { rating: 4, comment: 'Lovely', courierRating: 5 },
+    });
+    const pub = await api().get(`/public/restaurants/${ORG}/reviews`).set(anonymous).expect(200);
+    expect(pub.body.reviews).toHaveLength(1);
+    expect(JSON.stringify(pub.body)).not.toContain('courierRating');
+    const rated = (await outboxEvents(ctx.db)).filter((e) => e.type === 'rating.submitted');
+    expect(rated.map((e) => e.payload)).toEqual([
+      expect.objectContaining({ orderId: id, rating: 4, courierRating: 5, hasComment: true }),
+    ]);
+
+    ctx.clock.now = new Date(Date.now() + 31 * 24 * 60 * 60_000);
+    expect((await api().get(at).set(anonymous).expect(200)).body.reviewable).toBe(false);
+    await api().put(at).set(anonymous).send({ rating: 1 }).expect(409);
+  });
+
+  it('exports order facts page by page for analytics', async () => {
+    const ids = [await order(cara), await order(cara, false)].sort();
+    await review(ids[0]!, cara, { rating: 5 });
+    const get = async (query: string) =>
+      (await api().get(`/internal/analytics/orders?${query}`).set(anonymous).expect(200)).body;
+    const first = await get('limit=1');
+    expect(first).toMatchObject({ next: ids[0], rows: [{ orderId: ids[0] }] });
+    const rest = await get(`limit=5&after=${ids[0]}`);
+    expect(rest).toMatchObject({ next: null, rows: [{ orderId: ids[1] }] });
+    const collected = [...first.rows, ...rest.rows].find((r) => r.status === 'picked_up');
+    expect(collected.completedAt).not.toBeNull();
+    expect(collected.readyAt).not.toBeNull();
+    expect(collected.promisedReadyAt).not.toBeNull();
   });
 });

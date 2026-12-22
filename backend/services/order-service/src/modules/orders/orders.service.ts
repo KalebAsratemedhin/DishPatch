@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import {
   AppError,
   canAccessBranch,
@@ -207,7 +208,7 @@ export function createOrdersService({
     const updated = toOrder(await tx.order.findUniqueOrThrow({ where: { id: order.id }, include }));
     return {
       order: updated,
-      events: transitionEvents(updated, order.status, reason, automatic, {
+      events: transitionEvents(updated, order.status, reason, at, automatic, {
         restaurantName: order.restaurantName,
         branchName: order.branchName,
       }),
@@ -310,6 +311,7 @@ export function createOrdersService({
 
       const settings = await settingsOf(branch.id);
       const at = now();
+      const reviewToken = randomBytes(24).toString('base64url');
       const created = await db
         .$transaction(async (tx) => {
           const counter = await tx.orderCounter.upsert({
@@ -343,6 +345,7 @@ export function createOrdersService({
               acceptBy: new Date(at.getTime() + settings.acceptTimeoutMinutes * MINUTE),
               externalRef: input.externalRef ?? null,
               idempotencyKey: key,
+              reviewToken,
               createdAt: at,
               items: {
                 create: cart.lines.map((line, position) => ({
@@ -370,7 +373,7 @@ export function createOrdersService({
             include,
           });
           const dto = toOrder(order);
-          const emitted = [createdEvent(dto)];
+          const emitted = [createdEvent(dto, reviewToken)];
           let result = dto;
           if (settings.autoAccept) {
             const accepted = await applyTransition(

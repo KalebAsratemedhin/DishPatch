@@ -501,7 +501,7 @@ export function createShiftsService(
       await db.$transaction(async (tx) => {
         const assignment = await tx.shiftAssignment.findUnique({
           where: { shiftId_courierId: { shiftId, courierId: courier.id } },
-          include: { shift: true },
+          include: { shift: { include: { zone: true } } },
         });
         if (
           !assignment ||
@@ -536,7 +536,14 @@ export function createShiftsService(
         await addToOutbox(tx, [
           createEvent(
             shiftStarted,
-            { shiftId, courierId: courier.id, zoneId: courier.zoneId, at: at.toISOString() },
+            {
+              shiftId,
+              courierId: courier.id,
+              zoneId: assignment.shift.zoneId,
+              zoneName: assignment.shift.zone.name,
+              zoneTimezone: assignment.shift.zone.timezone,
+              at: at.toISOString(),
+            },
             meta,
           ),
           ...(await changeAvailability(tx, courier, 'available', at, shiftId)),

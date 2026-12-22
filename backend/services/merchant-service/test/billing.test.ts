@@ -297,6 +297,11 @@ describe.skipIf(!databaseUrl)('billing (database)', () => {
   it('never charges twice when Stripe’s answer is lost', async () => {
     await addCard();
     await deliver('2027-01-10T12:00:00Z');
+    const usage = await api()
+      .get('/internal/analytics/usage')
+      .set(HEADERS.internalToken, token)
+      .expect(200);
+    expect(usage.body).toMatchObject({ next: null, rows: [{ organizationId: scope.id }] });
     ctx.payments.outcomes.push(new Error('socket hang up'));
     at('2027-02-01T02:00:00Z');
     await ctx.billing.tick();

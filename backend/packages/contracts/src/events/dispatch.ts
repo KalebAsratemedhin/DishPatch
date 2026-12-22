@@ -16,6 +16,8 @@ export const deliveryCreated = defineEvent(
   z.object({
     ...ref,
     zoneId: z.string().nullable(),
+    zoneName: z.string().nullish(),
+    zoneTimezone: z.string().nullish(),
     readyAt: z.string(),
     /** The customer's tracking link (a secret: whoever has it can follow the delivery). */
     trackingToken: z.string().nullish(),

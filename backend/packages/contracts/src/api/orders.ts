@@ -350,6 +350,26 @@ export const reviewBody = z.object({
 });
 export type ReviewBody = z.input<typeof reviewBody>;
 
+/** A review from the link in the "delivered" email: no account needed. */
+export const linkReviewBody = reviewBody.safeExtend({
+  /** The courier's rating isn't shown publicly; it counts towards their average. */
+  courierRating: stars.nullish().transform((value) => value ?? null),
+});
+export type LinkReviewBody = z.input<typeof linkReviewBody>;
+
+/** What the review page shows. */
+export interface ReviewInvitation {
+  orderNumber: number;
+  restaurantName: string | null;
+  dishes: { itemId: string; name: string }[];
+  /** First name of the Dishpatch courier who brought it; null when there was none. */
+  courierName: string | null;
+  /** The name the review is published under, e.g. "Cara D.". */
+  author: string;
+  review: (OrderReview & { courierRating: number | null }) | null;
+  reviewable: boolean;
+}
+
 export interface OrderReview {
   rating: number;
   comment: string | null;

@@ -5,6 +5,7 @@ import {
   orderPrepTimeChanged,
   orderReadyForPickup,
   orderStatusChanged,
+  ratingSubmitted,
   type EventEnvelope,
 } from '@dishpatch/contracts';
 import { handleOnce, type MessageBus } from '@dishpatch/messaging';
@@ -78,6 +79,18 @@ export async function registerConsumers({
             );
       await once('logistics.order-timing', event, (tx) =>
         dispatch.onReadyTime(tx, orderId, readyAt),
+      );
+    },
+  });
+
+  await bus.subscribe({
+    name: 'courier-ratings',
+    bindings: [ratingSubmitted.type],
+    handler: async (event) => {
+      const { orderId, courierRating, at } = ratingSubmitted.payload.parse(event.payload);
+      if (courierRating === null) return;
+      await handleOnce(db, 'logistics.courier-ratings', event.eventId, (tx) =>
+        dispatch.onCourierRated(tx, orderId, courierRating, new Date(at)),
       );
     },
   });

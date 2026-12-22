@@ -2,6 +2,7 @@ import { createApp, type Logger, type ReadinessCheck } from '@dishpatch/common';
 import { devRoutes } from './modules/dev/dev.routes.js';
 import { createOrdersService, mountOrdersModule, type OrdersDeps } from './modules/orders/index.js';
 import { mountReviewsModule } from './modules/reviews/index.js';
+import { mountAnalyticsExport } from './modules/orders/analytics-export.js';
 import { SERVICE } from './service.js';
 
 export interface AppDeps extends OrdersDeps {
@@ -21,7 +22,8 @@ export function buildApp(deps: AppDeps, orders = createOrdersService(deps)) {
     routes: (app) => {
       if (deps.devRoutes) app.use('/dev', devRoutes(deps.events));
       mountOrdersModule(app, deps, orders);
-      mountReviewsModule(app, { db: deps.db, now: deps.now });
+      mountReviewsModule(app, { db: deps.db, events: deps.events, now: deps.now });
+      mountAnalyticsExport(app, deps.db);
     },
   });
 }

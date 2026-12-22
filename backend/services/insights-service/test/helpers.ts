@@ -1,5 +1,7 @@
 import { createLogger, signActor, type Email } from '@dishpatch/common';
+import type { Redis } from '@dishpatch/cache';
 import {
+  entitlementsOf,
   HEADERS,
   type Actor,
   type BranchLookup,
@@ -8,12 +10,14 @@ import {
 } from '@dishpatch/contracts';
 import { buildApp } from '../src/app.js';
 import { createDb, type Db } from '../src/infra/db.js';
+import { createAnalytics } from '../src/modules/analytics/index.js';
 import { createNotifications } from '../src/modules/notifications/index.js';
 
 export const token = 'test-internal-token-123';
 export const WEBHOOK_SECRET = 'webhook-secret-0123456789';
 export const ORG = '10000000-0000-4000-8000-000000000001';
 export const SOHO = '20000000-0000-4000-8000-000000000001';
+export const CAMDEN = '20000000-0000-4000-8000-000000000002';
 
 export function setup(databaseUrl = 'postgresql://unused@localhost:1/none') {
   const db = createDb(databaseUrl);
@@ -39,11 +43,28 @@ export function setup(databaseUrl = 'postgresql://unused@localhost:1/none') {
     publish: async (list: EventEnvelope[]) => void published.push(...list),
     notify: () => undefined,
   };
+  /** The plan's reports. */
+  const plan = { analytics: 'advanced' as 'basic' | 'advanced' };
+  const merchant = {
+    branch: async (id: string) =>
+      id === SOHO
+        ? branch
+        : id === CAMDEN
+          ? { ...branch, id: CAMDEN, name: '=Camden', timezone: 'America/New_York' }
+          : null,
+    entitlements: async () => ({ ...entitlementsOf('growth', 'active'), ...plan }),
+  };
+  // No cache: every report is fresh.
+  const redis = {
+    get: async () => null,
+    set: async () => 'OK',
+  } as unknown as Redis;
+  const analytics = createAnalytics({ db, merchant, redis, logger, now: () => clock.now });
   const notifications = createNotifications({
     db,
     events,
     logger,
-    merchant: { branch: async (id) => (id === SOHO ? branch : null) },
+    merchant,
     mailer: {
       send: async (email) => {
         if (provider.error) throw new Error(provider.error);
@@ -55,14 +76,32 @@ export function setup(databaseUrl = 'postgresql://unused@localhost:1/none') {
     webhookSecret: WEBHOOK_SECRET,
     now: () => clock.now,
   });
-  const app = buildApp({ logger, internalToken: token, devRoutes: true, events }, notifications);
-  return { app, db, logger, notifications, published, emails, provider, clock };
+  const app = buildApp(
+    { logger, internalToken: token, devRoutes: true, events },
+    notifications,
+    analytics,
+  );
+  return {
+    app,
+    db,
+    logger,
+    merchant,
+    analytics,
+    plan,
+    notifications,
+    published,
+    emails,
+    provider,
+    clock,
+  };
 }
 
 export async function resetDatabase(db: Db) {
   await db.$executeRawUnsafe(
     `TRUNCATE notifications.messages, notifications.account_messages, notifications.orders, notifications.settings,
-       notifications.alerts, notifications.alert_reads, public.outbox_events,
+       notifications.alerts, notifications.alert_reads, analytics.branches,
+       analytics.zones, analytics.orders, analytics.shift_work, analytics.dirty_days,
+       analytics.hourly_rollups, public.outbox_events,
        public.processed_events CASCADE`,
   );
 }

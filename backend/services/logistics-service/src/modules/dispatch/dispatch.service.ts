@@ -511,6 +511,8 @@ export function createDispatch(deps: DispatchDeps) {
         {
           ...deliveryRef(d),
           zoneId: d.zoneId,
+          zoneName: zone?.name ?? null,
+          zoneTimezone: zone?.timezone ?? null,
           readyAt: readyAt.toISOString(),
           trackingToken: d.trackingToken,
         },
@@ -529,6 +531,29 @@ export function createDispatch(deps: DispatchDeps) {
         deliveryMeta(d),
       ),
     ];
+  }
+
+  /** The customer rated the courier (or changed the rating): updates the courier's average. */
+  async function onCourierRated(tx: Tx, orderId: string, rating: number, at: Date) {
+    const d = await tx.delivery.findUnique({ where: { orderId } });
+    if (!d?.courierId || d.status !== 'delivered') return;
+    // One courier's ratings at a time, or two at once would each miss the other.
+    await tx.$executeRaw`
+      SELECT 1 FROM "workforce"."couriers" WHERE id = ${d.courierId}::uuid FOR UPDATE`;
+    const { count } = await tx.delivery.updateMany({
+      where: { id: d.id, OR: [{ courierRatedAt: null }, { courierRatedAt: { lt: at } }] },
+      data: { courierRating: rating, courierRatedAt: at },
+    });
+    if (count === 0) return;
+    const { _avg, _count } = await tx.delivery.aggregate({
+      where: { courierId: d.courierId, courierRating: { not: null } },
+      _avg: { courierRating: true },
+      _count: { courierRating: true },
+    });
+    await tx.courier.update({
+      where: { id: d.courierId },
+      data: { ratingAverage: _avg.courierRating, ratingCount: _count.courierRating },
+    });
   }
 
   /** The kitchen moved its ready time (or marked the food ready). */
@@ -624,6 +649,7 @@ export function createDispatch(deps: DispatchDeps) {
     branchFor,
     createFromOrder,
     onReadyTime,
+    onCourierRated,
     cancelForOrder,
     announce,
 

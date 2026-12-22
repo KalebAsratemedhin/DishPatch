@@ -109,6 +109,7 @@ export function createNotifications(deps: NotificationsDeps) {
           readyAt: at(20),
           dropoffEtaAt: at(35),
           trackingUrl: `${deps.appUrl.replace(/\/$/, '')}/track/example`,
+          reviewUrl: `${deps.appUrl.replace(/\/$/, '')}/rate/example`,
           problem: { type: 'cancelled', reason: 'We ran out of an ingredient' },
         },
       });

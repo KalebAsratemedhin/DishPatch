@@ -12,6 +12,7 @@ export * from './api/logistics.js';
 export * from './api/dispatch.js';
 export * from './api/tracking.js';
 export * from './api/notifications.js';
+export * from './api/analytics.js';
 export * from './events/identity.js';
 export * from './events/organization.js';
 export * from './events/catalog.js';

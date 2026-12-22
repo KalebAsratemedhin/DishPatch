@@ -1,5 +1,6 @@
 import {
   DEFAULT_DISPATCH_SETTINGS,
+  HEADERS,
   type EventEnvelope,
   type GeoPoint,
   type orderAccepted,
@@ -192,7 +193,7 @@ describe.skipIf(!databaseUrl)('dispatch (database)', () => {
   it('offers an accepted order to the nearest courier, who delivers it end to end', async () => {
     const ada = await courier('Ada', { lat: 51.5145, lng: -0.137 }); // ~0.1 km away
     const ben = await courier('Ben', { lat: 51.53, lng: -0.12 }); // ~2.2 km away
-    const { deliveryId } = await acceptOrder();
+    const { orderId, deliveryId } = await acceptOrder();
 
     // Ready at 12:15; offers start 12 minutes before.
     expect((await ctx.dispatch.tick()).offered).toBe(0);
@@ -305,6 +306,32 @@ describe.skipIf(!databaseUrl)('dispatch (database)', () => {
     const proof = await api().get(`/ops/deliveries/${deliveryId}/proof`).set(ops).expect(200);
     expect(proof.body.url).toContain('type=authenticated');
     await api().get('/ops/dispatch').set(ada.as).expect(403);
+
+    // The customer's rating counts towards the courier's average; an older one arriving late not.
+    const rate = (stars: number, at: number) =>
+      ctx.db.$transaction((tx) => ctx.dispatch.onCourierRated(tx, orderId, stars, minutes(at)));
+    await rate(4, 60);
+    await rate(5, 70);
+    await rate(1, 65);
+    expect(await ctx.db.courier.findUniqueOrThrow({ where: { id: ada.id } })).toMatchObject({
+      ratingAverage: 5,
+      ratingCount: 1,
+    });
+    const page = await api()
+      .get('/internal/analytics/deliveries')
+      .set(HEADERS.internalToken, token)
+      .expect(200);
+    expect(page.body).toMatchObject({
+      next: null,
+      rows: [{ orderId, delivered: true, courierId: ada.id, zone: { id: zoneId } }],
+    });
+    const shifts = await api()
+      .get('/internal/analytics/shifts')
+      .set(HEADERS.internalToken, token)
+      .expect(200);
+    expect(shifts.body.rows).toContainEqual(
+      expect.objectContaining({ courierId: ada.id, startedAt: minutes(-60).toISOString() }),
+    );
   });
 
   it('moves on when an offer is declined or expires, and flags a delivery nobody takes', async () => {

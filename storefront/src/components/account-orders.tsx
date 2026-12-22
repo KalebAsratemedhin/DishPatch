@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { customerStatus, isActive, itemsSummary, placedAt, statusTone } from '@/lib/orders';
 import { useMyOrdersQuery } from '@/store';
-import { Stars } from './stars';
+import { Stars } from '@dishpatch/ui/components/stars';
 
 /** The customer's orders, newest first, with live ones refreshed. */
 export function Orders() {

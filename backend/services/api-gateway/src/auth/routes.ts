@@ -27,6 +27,9 @@ const PUBLIC_ROUTES: RouteRule[] = [
   // Restaurant ratings and reviews.
   { method: 'GET', path: /^\/order\/public\/ratings$/ },
   { method: 'GET', path: /^\/order\/public\/restaurants\/[^/]+\/reviews$/ },
+  // The review link in a customer's email: the unguessable token is the permission.
+  { method: 'GET', path: /^\/order\/public\/reviews\/[^/]+$/ },
+  { method: 'PUT', path: /^\/order\/public\/reviews\/[^/]+$/ },
   // A customer's tracking link: the unguessable token is the permission.
   { method: 'GET', path: /^\/logistics\/public\/tracking\/[^/]+(\/stream)?$/ },
   // Brevo reports what happened to emails (the last part is a shared secret).

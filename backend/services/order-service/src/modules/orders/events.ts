@@ -21,7 +21,7 @@ const ref = (order: Order) => ({
   number: order.number,
 });
 
-export function createdEvent(order: Order): EventEnvelope {
+export function createdEvent(order: Order, reviewToken: string): EventEnvelope {
   return createEvent(
     orderCreated,
     {
@@ -41,6 +41,8 @@ export function createdEvent(order: Order): EventEnvelope {
       subtotalMinor: order.subtotalMinor,
       totalMinor: order.totalMinor,
       prepTimeMinutes: order.prepTimeMinutes,
+      createdAt: order.createdAt,
+      reviewToken,
     },
     meta(order),
   );
@@ -51,11 +53,16 @@ export function transitionEvents(
   order: Order,
   from: OrderStatus,
   reason: string | null,
+  at: Date,
   automatic = false,
   names?: { restaurantName: string | null; branchName: string | null },
 ): EventEnvelope[] {
   const events: EventEnvelope[] = [
-    createEvent(orderStatusChanged, { ...ref(order), from, to: order.status, reason }, meta(order)),
+    createEvent(
+      orderStatusChanged,
+      { ...ref(order), from, to: order.status, reason, at: at.toISOString() },
+      meta(order),
+    ),
   ];
   switch (order.status) {
     case 'accepted':

@@ -3,6 +3,7 @@ import { SERVICE } from './service.js';
 import type { DocumentStore } from './infra/documents.js';
 import type { Db } from './infra/db.js';
 import type { EventPublisher } from './infra/events.js';
+import { mountAnalyticsExport } from './modules/analytics-export.js';
 import { devRoutes } from './modules/dev/dev.routes.js';
 import { mountDispatchModule, type Dispatch } from './modules/dispatch/index.js';
 import { mountTrackingModule, type Tracking } from './modules/tracking/index.js';
@@ -36,6 +37,7 @@ export function buildApp(
       mountWorkforceModule(app, workforce);
       mountDispatchModule(app, dispatch);
       mountTrackingModule(app, tracking);
+      mountAnalyticsExport(app, deps.db);
     },
   });
 }

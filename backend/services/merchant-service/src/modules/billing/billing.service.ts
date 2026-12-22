@@ -6,6 +6,9 @@ import {
   isUpgrade,
   PLANS,
   usageRecorded,
+  type AnalyticsPage,
+  type analyticsPageQuery,
+  type AnalyticsUsage,
   type BillingOverview,
   type deliveryCompleted,
   type Entitlements,
@@ -129,6 +132,27 @@ export function createBilling(options: BillingDeps) {
       const s = await db.subscription.findUnique({ where: { organizationId } });
       if (!s) throw new NotFoundError('No such organization');
       return entitlementsOf(s.plan as PlanId, s.status);
+    },
+
+    async usagePage({
+      after,
+      limit,
+    }: z.output<typeof analyticsPageQuery>): Promise<AnalyticsPage<AnalyticsUsage>> {
+      const rows = await db.usageRecord.findMany({
+        where: after ? { deliveryId: { gt: after } } : {},
+        orderBy: { deliveryId: 'asc' },
+        take: limit,
+      });
+      return {
+        next: rows.length === limit ? rows.at(-1)!.deliveryId : null,
+        rows: rows.map((u) => ({
+          orderId: u.orderId,
+          organizationId: u.organizationId,
+          branchId: u.branchId,
+          feeMinor: u.feeMinor,
+          surchargeMinor: u.distanceSurchargeMinor + u.zoneSurchargeMinor,
+        })),
+      };
     },
 
     /** A courier completed a delivery: into the ledger, at the price of the plan held then. */

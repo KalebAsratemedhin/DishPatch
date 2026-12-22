@@ -44,7 +44,7 @@ const deps = {
 const orders = createOrdersService(deps);
 const app = buildApp(deps, orders);
 
-await registerConsumers({ bus, db, logger, orders });
+await registerConsumers({ bus, db, logger, events: deps.events, orders });
 await bus.start();
 relay.start();
 

@@ -7,7 +7,7 @@ import { cn } from '@dishpatch/ui/lib/utils';
 import { MessageSquareQuote } from 'lucide-react';
 import { useState } from 'react';
 import { useRestaurantReviewsQuery } from '@/store';
-import { Stars } from './stars';
+import { Stars } from '@dishpatch/ui/components/stars';
 
 const when = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });

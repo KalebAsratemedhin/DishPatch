@@ -39,6 +39,9 @@ export const orderCreated = defineEvent(
     subtotalMinor: z.number().int(),
     totalMinor: z.number().int(),
     prepTimeMinutes: z.number().int(),
+    createdAt: z.string().nullish(),
+    /** Lets whoever has it review the order (a secret: only for the customer's emails). */
+    reviewToken: z.string().nullish(),
   }),
 );
 
@@ -82,6 +85,7 @@ export const orderStatusChanged = defineEvent(
     from: z.enum(ORDER_STATUSES),
     to: z.enum(ORDER_STATUSES),
     reason: z.string().nullable(),
+    at: z.string().nullish(),
   }),
 );
 
@@ -102,4 +106,19 @@ export const orderPrepTimeChanged = defineEvent(
   'order.prep_time_changed',
   1,
   z.object({ ...ref, prepTimeMinutes: z.number().int(), readyAt: z.string() }),
+);
+
+/** A customer rated an order, or changed the rating. */
+export const ratingSubmitted = defineEvent(
+  'rating.submitted',
+  1,
+  z.object({
+    ...ref,
+    /** 1–5. */
+    rating: z.number().int(),
+    /** Of the courier who brought it, when given. */
+    courierRating: z.number().int().nullable(),
+    hasComment: z.boolean(),
+    at: z.string(),
+  }),
 );

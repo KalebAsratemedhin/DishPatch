@@ -49,7 +49,14 @@ export const shiftPublished = defineEvent(
 export const shiftStarted = defineEvent(
   'shift.started',
   1,
-  z.object({ shiftId: z.string(), courierId: z.string(), zoneId: z.string(), at: z.string() }),
+  z.object({
+    shiftId: z.string(),
+    courierId: z.string(),
+    zoneId: z.string(),
+    zoneName: z.string().nullish(),
+    zoneTimezone: z.string().nullish(),
+    at: z.string(),
+  }),
 );
 
 /** A courier clocked out (or was clocked out after the shift ended). */

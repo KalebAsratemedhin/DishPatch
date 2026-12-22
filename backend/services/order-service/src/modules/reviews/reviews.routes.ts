@@ -1,5 +1,10 @@
 import { idParam, parseQuery, requireCustomer, validateBody } from '@dishpatch/common';
-import { restaurantRatingsQuery, restaurantReviewsQuery, reviewBody } from '@dishpatch/contracts';
+import {
+  linkReviewBody,
+  restaurantRatingsQuery,
+  restaurantReviewsQuery,
+  reviewBody,
+} from '@dishpatch/contracts';
 import { Router } from 'express';
 import type { ReviewsService } from './reviews.service.js';
 
@@ -22,6 +27,13 @@ export function customerReviewRoutes(reviews: ReviewsService) {
 /** Ratings and reviews anyone can read. Mounted under /public. */
 export function publicReviewRoutes(reviews: ReviewsService) {
   const router = Router();
+  /** The link in the customer's email: its token is the permission. */
+  router.get('/reviews/:token', async (req, res) => {
+    res.set('cache-control', 'no-store').json(await reviews.invitation(String(req.params.token)));
+  });
+  router.put('/reviews/:token', validateBody(linkReviewBody), async (req, res) => {
+    res.json(await reviews.reviewByLink(String(req.params.token), req.body));
+  });
   router.get('/restaurants/:id/reviews', async (req, res) => {
     res.set('cache-control', 'public, max-age=60');
     res.json(

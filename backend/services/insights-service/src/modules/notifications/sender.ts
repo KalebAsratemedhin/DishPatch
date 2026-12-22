@@ -124,6 +124,7 @@ export function createSender(deps: NotificationsDeps & { now: () => Date }) {
           readyAt: order.readyAt,
           dropoffEtaAt: order.dropoffEtaAt,
           trackingUrl: order.trackingToken ? `${base}/track/${order.trackingToken}` : null,
+          reviewUrl: order.reviewToken ? `${base}/rate/${order.reviewToken}` : null,
           problem: m.problem as { type: ProblemType; reason: string | null } | null,
         },
       });

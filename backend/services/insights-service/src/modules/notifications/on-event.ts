@@ -89,6 +89,7 @@ export async function onEvent(tx: Tx, event: EventEnvelope, now: Date): Promise<
           fulfillment: p.fulfillment,
           customerName: p.customer.name,
           customerEmail: p.customer.email,
+          reviewToken: p.reviewToken ?? null,
           createdAt: new Date(event.occurredAt),
         },
         skipDuplicates: true,

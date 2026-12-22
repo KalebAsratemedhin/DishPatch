@@ -1,7 +1,7 @@
 'use client';
 
 import type { RatingSummary } from '@dishpatch/contracts';
-import { cn } from '@dishpatch/ui/lib/utils';
+import { cn } from '../lib/utils';
 import { Star } from 'lucide-react';
 import { useId, useState } from 'react';
 

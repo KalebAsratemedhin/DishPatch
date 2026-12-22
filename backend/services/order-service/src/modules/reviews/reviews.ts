@@ -15,6 +15,10 @@ export function isReviewable(
   return received && now.getTime() - order.createdAt.getTime() < REVIEW_WINDOW_DAYS * 86_400_000;
 }
 
+/** A Dishpatch courier delivered it (not the restaurant itself). */
+export const broughtByCourier = (order: Pick<Order, 'deliveryStatus' | 'courierName'>) =>
+  order.deliveryStatus === 'delivered' && Boolean(order.courierName);
+
 export const toOrderReview = (review: Review & { dishes: DishRating[] }): OrderReview => ({
   rating: review.rating,
   comment: review.comment,

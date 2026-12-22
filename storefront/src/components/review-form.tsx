@@ -9,7 +9,7 @@ import { validate } from '@dishpatch/ui/lib/form';
 import { Check, Pencil } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useReviewOrderMutation } from '@/store';
-import { Stars, StarInput } from './stars';
+import { Stars, StarInput } from '@dishpatch/ui/components/stars';
 
 /** Rate the restaurant and each dish of a received order, or show (and change) the review. */
 export function ReviewPanel({ order }: { order: CustomerOrder }) {

@@ -97,6 +97,8 @@ model Order {
   deliveryUnassignable Boolean   @default(false) @map("delivery_unassignable")
   /// The customer's tracking link (logistics' token).
   trackingToken        String?   @map("tracking_token")
+  /// The customer's review link; never shown to the restaurant (null: placed before those).
+  reviewToken          String?   @unique @map("review_token")
   createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -188,6 +190,8 @@ model Review {
   author         String
   rating         Int
   comment        String?
+  /// Of the courier; only from the review link, never shown publicly.
+  courierRating  Int?     @map("courier_rating")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
 

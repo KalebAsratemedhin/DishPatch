@@ -33,6 +33,10 @@ describe('tracking and webhook routes', () => {
     expect(isPublicRoute('PUT', '/logistics/public/tracking/abc')).toBe(false);
     expect(isPublicRoute('POST', '/insights/public/webhooks/brevo/secret')).toBe(true);
     expect(isPublicRoute('GET', '/insights/notifications')).toBe(false);
+    expect(isPublicRoute('GET', '/order/public/reviews/abc')).toBe(true);
+    expect(isPublicRoute('PUT', '/order/public/reviews/abc')).toBe(true);
+    expect(isPublicRoute('DELETE', '/order/public/reviews/abc')).toBe(false);
+    expect(isPublicRoute('GET', '/insights/analytics/report')).toBe(false);
   });
 });
 

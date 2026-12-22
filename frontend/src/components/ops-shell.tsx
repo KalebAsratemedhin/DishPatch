@@ -1,6 +1,14 @@
 'use client';
 
-import { Bike, CalendarClock, LayoutDashboard, MapPinned, Route, Store } from 'lucide-react';
+import {
+  BarChart3,
+  Bike,
+  CalendarClock,
+  LayoutDashboard,
+  MapPinned,
+  Route,
+  Store,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { AccountMenu } from '@/components/account-menu';
 import { AppShell, type NavItem } from '@/components/app-shell';
@@ -14,6 +22,7 @@ const nav: NavItem[] = [
   { label: 'Couriers', icon: Bike, href: '/ops/couriers' },
   { label: 'Shifts', icon: CalendarClock, href: '/ops/shifts' },
   { label: 'Zones', icon: MapPinned, href: '/ops/zones' },
+  { label: 'Reports', icon: BarChart3, href: '/ops/reports' },
 ];
 const adminNav: NavItem[] = [{ label: 'Restaurants', icon: Store, href: '/ops/restaurants' }];
 

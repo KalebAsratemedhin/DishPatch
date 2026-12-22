@@ -53,7 +53,7 @@ import {
 } from '@/store';
 import { AddressMap } from './address-map';
 import { RestaurantReviews } from './restaurant-reviews';
-import { RatingPill } from './stars';
+import { RatingPill } from '@dishpatch/ui/components/stars';
 
 /** What the cart keeps between visits: ids only, re-read against the live menu. */
 interface SavedLine {

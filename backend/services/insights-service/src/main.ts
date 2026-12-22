@@ -7,6 +7,7 @@ import { registerConsumers } from './consumers/index.js';
 import { createDb } from './infra/db.js';
 import { createEventPublisher } from './infra/events.js';
 import { createMerchantClient } from './infra/merchant.js';
+import { createAnalytics } from './modules/analytics/index.js';
 import { createNotifications } from './modules/notifications/index.js';
 
 const logger = createLogger({
@@ -23,15 +24,16 @@ const bus = new MessageBus({ url: config.RABBITMQ_URL, service: SERVICE, logger 
 const relay = new OutboxRelay({ db, bus, logger });
 
 const events = createEventPublisher(db, relay);
+const merchant = createMerchantClient({
+  baseUrl: config.MERCHANT_SERVICE_URL,
+  token: config.INTERNAL_API_TOKEN,
+  redis,
+});
 const notifications = createNotifications({
   db,
   events,
   logger,
-  merchant: createMerchantClient({
-    baseUrl: config.MERCHANT_SERVICE_URL,
-    token: config.INTERNAL_API_TOKEN,
-    redis,
-  }),
+  merchant,
   mailer: createMailer({
     brevoApiKey: config.BREVO_API_KEY,
     from: { email: config.EMAIL_FROM, name: 'Dishpatch' },
@@ -42,11 +44,14 @@ const notifications = createNotifications({
   webhookSecret: config.BREVO_WEBHOOK_SECRET,
 });
 
+const analytics = createAnalytics({ db, merchant, redis, logger });
+
 await registerConsumers({
   bus,
   db,
   logger,
   notifications,
+  analytics,
   logPayloads: config.NODE_ENV !== 'production',
 });
 await bus.start();
@@ -65,10 +70,14 @@ const app = buildApp(
     },
   },
   notifications,
+  analytics,
 );
 
 // Emails go out as their events arrive; this picks up retries (and whatever a restart left).
 const sender = setInterval(() => notifications.kick(), 10_000);
+// Reports follow events within seconds; this picks up what a restart left.
+const refresher = setInterval(() => analytics.kick(), 60_000);
+analytics.kick();
 const cleaner = setInterval(() => {
   notifications
     .clean()
@@ -81,6 +90,7 @@ startServer(app, {
   onShutdown: [
     () => clearInterval(sender),
     () => clearInterval(cleaner),
+    () => clearInterval(refresher),
     () => relay.stop(),
     () => bus.close(),
     () => redis.quit(),

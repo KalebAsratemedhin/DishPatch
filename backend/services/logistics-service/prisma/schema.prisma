@@ -360,6 +360,9 @@ model Delivery {
   cancelReason      String?        @map("cancel_reason")
   /// Cancelled because the restaurant delivers this order itself.
   selfDelivery      Boolean        @default(false) @map("self_delivery")
+  /// The customer's rating of the courier, 1–5, and when they gave it.
+  courierRating     Int?           @map("courier_rating")
+  courierRatedAt    DateTime?      @map("courier_rated_at") @db.Timestamptz
   /// The customer's tracking link: unguessable, and dead after trackingExpiresAt.
   trackingToken     String?        @unique @map("tracking_token")
   trackingExpiresAt DateTime?      @map("tracking_expires_at") @db.Timestamptz

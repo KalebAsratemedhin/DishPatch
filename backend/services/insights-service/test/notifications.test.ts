@@ -45,6 +45,7 @@ describe('email templates', () => {
         readyAt: null,
         dropoffEtaAt: null,
         trackingUrl: null,
+        reviewUrl: null,
         problem: { type: 'cancelled', reason: '<img src=x>' },
       },
     });

@@ -1,5 +1,12 @@
-import { AppError, idParam, NotFoundError, requireOrgRole, validateBody } from '@dishpatch/common';
-import { changePlanBody, confirmCheckoutBody } from '@dishpatch/contracts';
+import {
+  AppError,
+  idParam,
+  NotFoundError,
+  parseQuery,
+  requireOrgRole,
+  validateBody,
+} from '@dishpatch/common';
+import { analyticsPageQuery, changePlanBody, confirmCheckoutBody } from '@dishpatch/contracts';
 import { Router } from 'express';
 import type { Payments } from '../../infra/payments.js';
 import type { Billing } from './billing.service.js';
@@ -56,6 +63,10 @@ export function internalBillingRoutes(billing: Billing) {
   const router = Router();
   router.get('/entitlements/:organizationId', async (req, res) => {
     res.json(await billing.entitlements(idParam(req.params.organizationId)));
+  });
+  /** The usage ledger, page by page, for insights-service's one-time import. */
+  router.get('/analytics/usage', async (req, res) => {
+    res.json(await billing.usagePage(parseQuery(analyticsPageQuery, req.query)));
   });
   return router;
 }
