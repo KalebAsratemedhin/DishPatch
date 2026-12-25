@@ -28,7 +28,7 @@ export function MenuPreview({ branchId }: { branchId: string }) {
   const m = menu.data;
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-xl text-sm text-muted-foreground">
           What customers see on this branch’s ordering page. Sold-out dishes stay listed but can’t
@@ -95,7 +95,7 @@ export function MenuPreview({ branchId }: { branchId: string }) {
                 </a>
               ))}
             </nav>
-            <div className="grid gap-10 px-6 py-8 sm:px-8">
+            <div className="grid grid-cols-1 gap-10 px-6 py-8 sm:px-8">
               {m.categories.map((c) => (
                 <section key={c.id} id={`preview-${c.id}`} className="scroll-mt-16">
                   <div className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -109,7 +109,7 @@ export function MenuPreview({ branchId }: { branchId: string }) {
                       <p className="w-full text-sm text-muted-foreground">{c.description}</p>
                     )}
                   </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     {c.items.map((item) => (
                       <button
                         key={item.id}

@@ -26,6 +26,7 @@ export {
 export function createOrganizationServices(deps: OrganizationDeps) {
   return {
     directory: createBranchDirectory(deps.db),
+    paymentAccountOf: deps.billing.paymentAccountOf,
     organizations: createOrganizationsService(deps),
     branches: createBranchesService(deps),
     members: createMembersService(deps),
@@ -43,5 +44,5 @@ export function mountOrganizationModule(app: Express, services: OrganizationServ
   app.use(invitationsRoutes(services.invitations));
   app.use('/admin', adminRoutes(services.organizations));
   // Service-to-service only: the gateway never forwards /internal paths.
-  app.use('/internal', internalRoutes(services.members, services.directory));
+  app.use('/internal', internalRoutes(services));
 }

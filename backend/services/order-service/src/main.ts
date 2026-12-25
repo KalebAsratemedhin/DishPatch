@@ -8,6 +8,7 @@ import { createDb } from './infra/db.js';
 import { createEventPublisher } from './infra/events.js';
 import { createRedisLiveOrders } from './infra/live.js';
 import { createMerchantClient } from './infra/merchant.js';
+import { createDisabledOrderPayments, createStripeOrderPayments } from './infra/payments.js';
 import { createOrdersService } from './modules/orders/index.js';
 
 const logger = createLogger({
@@ -34,6 +35,13 @@ const deps = {
     redis,
   }),
   live: createRedisLiveOrders(redis, logger),
+  payments: config.STRIPE_SECRET_KEY
+    ? createStripeOrderPayments({
+        secretKey: config.STRIPE_SECRET_KEY,
+        webhookSecret: config.STRIPE_WEBHOOK_SECRET,
+      })
+    : createDisabledOrderPayments(),
+  storefrontUrl: config.STOREFRONT_URL.replace(/\/$/, ''),
   devRoutes: config.NODE_ENV !== 'production',
   readinessChecks: {
     database: () => db.$queryRaw`SELECT 1`,
@@ -54,6 +62,7 @@ const sweep = setInterval(() => {
     .expireUnaccepted()
     .then((count) => count && logger.info({ count }, 'Rejected orders not accepted in time'))
     .catch((err: unknown) => logger.warn({ err }, 'Order timeout sweep failed'));
+  orders.sweepPayments().catch((err: unknown) => logger.warn({ err }, 'Payment sweep failed'));
 }, config.ORDER_TIMEOUT_SWEEP_SECONDS * 1000);
 
 startServer(app, {

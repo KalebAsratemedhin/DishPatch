@@ -43,7 +43,7 @@ export function ModifierGroups({ catalog, canEdit }: { catalog: Catalog; canEdit
   const usage = (id: string) => catalog.items.filter((i) => i.modifierGroupIds.includes(id)).length;
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-xl text-sm text-muted-foreground">
           Choice groups are shared: edit “Size” once and every item that uses it changes.
@@ -69,7 +69,7 @@ export function ModifierGroups({ catalog, canEdit }: { catalog: Catalog; canEdit
           }
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {catalog.modifierGroups.map((group) => (
             <div
               key={group.id}

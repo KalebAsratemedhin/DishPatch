@@ -1,6 +1,11 @@
 import { createApp, type Logger, type ReadinessCheck } from '@dishpatch/common';
 import { devRoutes } from './modules/dev/dev.routes.js';
-import { createOrdersService, mountOrdersModule, type OrdersDeps } from './modules/orders/index.js';
+import {
+  createOrdersService,
+  mountOrdersModule,
+  STRIPE_WEBHOOK_PATH,
+  type OrdersDeps,
+} from './modules/orders/index.js';
 import { mountReviewsModule } from './modules/reviews/index.js';
 import { mountAnalyticsExport } from './modules/orders/analytics-export.js';
 import { SERVICE } from './service.js';
@@ -19,6 +24,7 @@ export function buildApp(deps: AppDeps, orders = createOrdersService(deps)) {
     logger: deps.logger,
     internalToken: deps.internalToken,
     readinessChecks: deps.readinessChecks,
+    rawBodyPaths: [STRIPE_WEBHOOK_PATH],
     routes: (app) => {
       if (deps.devRoutes) app.use('/dev', devRoutes(deps.events));
       mountOrdersModule(app, deps, orders);

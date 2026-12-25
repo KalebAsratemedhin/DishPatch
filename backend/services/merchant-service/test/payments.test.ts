@@ -48,6 +48,32 @@ describe('Stripe adapter', () => {
       currency: 'USD',
     });
 
+  it('says what a restaurant’s account still needs', async () => {
+    answer = {
+      status: 200,
+      body: {
+        id: 'acct_1',
+        charges_enabled: false,
+        payouts_enabled: false,
+        details_submitted: true,
+        requirements: {
+          currently_due: ['individual.id_number'],
+          past_due: ['individual.id_number'],
+          errors: [{ code: 'x', requirement: 'y', reason: 'The document is unreadable.' }],
+        },
+      },
+    };
+    expect(await payments.account('acct_1')).toEqual({
+      ready: false,
+      submitted: true,
+      payoutsReady: false,
+      needs: ['individual.id_number'],
+      problems: ['The document is unreadable.'],
+    });
+    expect(seen.path).toBe('/v1/accounts/acct_1');
+    expect(payments.dashboardUrl).toBe('https://dashboard.stripe.com/test');
+  });
+
   it('charges a saved card, with a key that makes repeats safe', async () => {
     answer = { status: 200, body: { id: 'pi_1', status: 'succeeded' } };
     expect(await charge()).toEqual({ status: 'succeeded', intentId: 'pi_1' });

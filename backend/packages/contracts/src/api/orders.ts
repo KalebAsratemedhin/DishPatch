@@ -47,6 +47,21 @@ export const ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
 export const canTransition = (from: OrderStatus, to: OrderStatus) =>
   ORDER_TRANSITIONS[from].includes(to);
 
+/**
+ * Online payment. `none`: the customer pays the restaurant directly. Orders `pending` payment (or
+ * `expired`: never paid) haven't reached the restaurant. Paid orders that are rejected or cancelled
+ * are refunded.
+ */
+export const PAYMENT_STATUSES = [
+  'none',
+  'pending',
+  'paid',
+  'refunding',
+  'refunded',
+  'expired',
+] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
 export const FULFILLMENTS = ['delivery', 'pickup'] as const;
 export type Fulfillment = (typeof FULFILLMENTS)[number];
 
@@ -112,7 +127,14 @@ export type OrderBody = z.input<typeof orderBody>;
 
 /** The public ordering API for the merchant's own website or app (no sign-in). */
 export const publicOrderBody = z
-  .object({ ...orderFields, channel: z.enum(['web', 'app']).default('web') })
+  .object({
+    ...orderFields,
+    channel: z.enum(['web', 'app']).default('web'),
+    /** Pay by card first: send the customer to the answer's `paymentUrl`. */
+    payOnline: z.boolean().default(false),
+    /** The delivery fee the customer agreed to; refused if it is a different one by now. */
+    deliveryFeeMinor: z.number().int().min(0).nullish(),
+  })
   .refine(needsAddress, addressRule)
   .refine((order) => order.customer.email !== null, {
     message: 'Enter an email for order updates',
@@ -191,7 +213,10 @@ export interface Order {
   items: OrderLine[];
   currency: string;
   subtotalMinor: number;
+  /** Paid online on top of the food; it goes to Dishpatch, the rest to the restaurant. */
+  deliveryFeeMinor: number;
   totalMinor: number;
+  paymentStatus: PaymentStatus;
   /** Minutes from acceptance to ready; the kitchen can adjust it. */
   prepTimeMinutes: number;
   /** While received: rejected automatically after this. */
@@ -258,6 +283,53 @@ export interface PlacedOrder {
   status: OrderStatus;
   totalMinor: number;
   currency: string;
+  /** Where to pay for it; the restaurant gets the order once it's paid. Null: nothing to pay now. */
+  paymentUrl: string | null;
+}
+
+/**
+ * What a customer paying online pays for delivery: a base plus an amount per started kilometre of
+ * estimated road distance. In the order's currency.
+ */
+export const DELIVERY_FEE = { baseMinor: 199, perKmMinor: 75 } as const;
+
+/** Roads are longer than the straight line, by about this much in a city. */
+const ROAD_FACTOR = 1.35;
+
+export const roadKmFor = (straightKm: number) => straightKm * ROAD_FACTOR;
+
+export const deliveryFeeFor = (straightKm: number) =>
+  DELIVERY_FEE.baseMinor + Math.ceil(roadKmFor(straightKm)) * DELIVERY_FEE.perKmMinor;
+
+/** Where to deliver: the pin on the map, or an address to look up. */
+export const deliveryQuoteBody = z
+  .object({ location: geoPointSchema.optional(), address: addressSchema.optional() })
+  .refine((body) => body.location || body.address, 'Send a location or an address');
+export type DeliveryQuoteBody = z.input<typeof deliveryQuoteBody>;
+
+export interface DeliveryQuote {
+  /** Estimated by road: what the fee is based on. */
+  distanceKm: number;
+  feeMinor: number;
+}
+
+/** Whether customers can pay this restaurant online: it has connected its Stripe account. */
+export interface PaymentOptions {
+  online: boolean;
+}
+
+/** What someone coming back from the payment page sees; its token is the permission. */
+export interface OrderPayment {
+  orderId: string;
+  orderNumber: number;
+  orderStatus: OrderStatus;
+  branchId: string;
+  restaurantName: string | null;
+  totalMinor: number;
+  currency: string;
+  status: PaymentStatus;
+  /** Where to pay, while it's pending. */
+  paymentUrl: string | null;
 }
 
 /** The internal branch lookup order-service uses (merchant `/internal/branches/:id`). */
@@ -271,6 +343,8 @@ export interface BranchLookup {
   active: boolean;
   location: GeoPoint;
   deliveryRadiusKm: number;
+  /** The restaurant's own Stripe account, once it can take payments. */
+  stripeAccountId?: string | null;
   /** For couriers collecting orders. */
   address?: {
     line1: string;
@@ -302,6 +376,8 @@ export interface CustomerOrder {
   notes: string | null;
   items: OrderLine[];
   currency: string;
+  /** Part of the total. */
+  deliveryFeeMinor: number;
   totalMinor: number;
   /** Expected ready time once accepted; the actual time once ready. */
   readyAt: string | null;
@@ -316,6 +392,9 @@ export interface CustomerOrder {
   reviewable: boolean;
   /** The Dishpatch courier who brought it (first name), and the rating given; else null. */
   courier: { name: string; rating: number | null } | null;
+  paymentStatus: PaymentStatus;
+  /** While payment is pending: opens the storefront's payment page (/pay/<token>). */
+  paymentToken: string | null;
 }
 
 export interface CustomerOrderPage {

@@ -87,10 +87,16 @@ export function createDiscoveryService({
           // Without a point: open ones first, then by name (the database order).
           return Number(b.openNow) - Number(a.openNow);
         })
+        // One result per restaurant: its first branch in this order. Its page lists the others.
+        .filter(
+          (r, i, all) =>
+            all.findIndex((o) => o.branch.organizationId === r.branch.organizationId) === i,
+        )
         .slice(0, query.limit);
 
       // A few dishes per restaurant, and a photo of one for those without a picture of their own.
-      const shownOrgs = [...new Set(ranked.map((r) => r.branch.organizationId))];
+      const shownOrgs = ranked.map((r) => r.branch.organizationId);
+      const branchCounts = await branches.counts(shownOrgs);
       const menuDishes = await db.menuItem.findMany({
         where: { organizationId: { in: shownOrgs }, available: true },
         select: { organizationId: true, name: true, imagePublicId: true },
@@ -118,6 +124,7 @@ export function createDiscoveryService({
           restaurantId: branch.organizationId,
           restaurantName: branch.organizationName,
           branchName: branch.name,
+          branchCount: branchCounts.get(branch.organizationId) ?? 1,
           address: branch.address,
           location: branch.location,
           acceptingOrders: branch.active,

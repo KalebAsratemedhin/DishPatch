@@ -109,7 +109,7 @@ export const isSoldOut = (item: BranchMenuItem, at: Date) =>
   !item.available && (item.unavailableUntil === null || new Date(item.unavailableUntil) > at);
 
 /** The menu as customers see it at `at`. Empty categories are left out. */
-export function presentMenu(menu: BranchMenu, at: Date): PublicMenu {
+export function presentMenu(menu: BranchMenu, at: Date, branches: BranchInfo[]): PublicMenu {
   const now = localTime(at, menu.branch.timezone);
   return {
     branchId: menu.branch.id,
@@ -126,6 +126,13 @@ export function presentMenu(menu: BranchMenu, at: Date): PublicMenu {
     openNow: menu.branch.active && isWithin(menu.branch.serviceHours, now),
     currency: menu.currency,
     version: menu.version,
+    branches: branches.map((branch) => ({
+      branchId: branch.id,
+      name: branch.name,
+      address: branch.address,
+      acceptingOrders: branch.active,
+      openNow: branch.active && isWithin(branch.serviceHours, localTime(at, branch.timezone)),
+    })),
     categories: menu.categories
       .filter((category) => category.items.length > 0)
       .map((category) => {

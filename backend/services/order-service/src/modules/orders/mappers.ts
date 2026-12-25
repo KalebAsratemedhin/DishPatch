@@ -45,7 +45,9 @@ export const toOrder = (order: OrderWithItems): OrderDto => ({
     })),
   currency: order.currency,
   subtotalMinor: order.subtotalMinor,
+  deliveryFeeMinor: order.deliveryFeeMinor,
   totalMinor: order.totalMinor,
+  paymentStatus: order.paymentStatus,
   prepTimeMinutes: order.prepTimeMinutes,
   acceptBy: order.acceptBy?.toISOString() ?? null,
   acceptedAt: order.acceptedAt?.toISOString() ?? null,
@@ -114,6 +116,7 @@ export const toCustomerOrder = (
     notes: dto.notes,
     items: dto.items,
     currency: dto.currency,
+    deliveryFeeMinor: dto.deliveryFeeMinor,
     totalMinor: dto.totalMinor,
     readyAt: dto.readyAt,
     createdAt: dto.createdAt,
@@ -133,5 +136,7 @@ export const toCustomerOrder = (
     review: review && isReceived(order) ? toOrderReview(review, order) : null,
     reviewable: isReviewable(order, now),
     courier: courierName ? { name: courierName, rating: order.courierRating } : null,
+    paymentStatus: order.paymentStatus,
+    paymentToken: order.paymentStatus === 'pending' ? order.paymentToken : null,
   };
 };

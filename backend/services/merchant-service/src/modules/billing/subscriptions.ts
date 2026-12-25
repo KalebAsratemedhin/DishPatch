@@ -24,8 +24,8 @@ export const billingMeta = (organizationId: string) => ({
 
 /** The plan's terms as of now, kept so a later price change never rewrites the past. */
 const termsOf = (id: PlanId) => {
-  const { priceMinor, includedDeliveries, deliveryFeeMinor } = PLANS[id];
-  return { plan: id, priceMinor, includedDeliveries, deliveryFeeMinor };
+  // Plans once covered some deliveries and priced the rest; customers pay for them now.
+  return { plan: id, priceMinor: PLANS[id].priceMinor, includedDeliveries: 0, deliveryFeeMinor: 0 };
 };
 
 /** Puts an organization on the first plan, unless it already has one. */

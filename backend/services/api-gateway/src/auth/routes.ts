@@ -22,6 +22,10 @@ const PUBLIC_ROUTES: RouteRule[] = [
   { method: 'GET', path: /^\/merchant\/public\/branches\/[^/]+\/menu$/ },
   // The ordering API for restaurants' own websites and apps.
   { method: 'POST', path: /^\/order\/public\/branches\/[^/]+\/orders$/ },
+  // Paying for an order online: the unguessable token is the permission.
+  { method: 'GET', path: /^\/order\/public\/branches\/[^/]+\/payment-options$/ },
+  { method: 'POST', path: /^\/order\/public\/branches\/[^/]+\/delivery-quote$/ },
+  { method: 'GET', path: /^\/order\/public\/payments\/[^/]+$/ },
   // Address search and pin-to-address for delivery addresses (limited per IP).
   { method: 'GET', path: /^\/merchant\/public\/geocoding\/(search|reverse)$/ },
   // Restaurant ratings and reviews.
@@ -36,6 +40,8 @@ const PUBLIC_ROUTES: RouteRule[] = [
   { method: 'POST', path: /^\/insights\/public\/webhooks\/brevo\/[^/]+$/ },
   // Stripe reports payments (merchant checks its signature).
   { method: 'POST', path: /^\/merchant\/public\/webhooks\/stripe$/ },
+  // And customers' order payments (order-service checks the signature).
+  { method: 'POST', path: /^\/order\/public\/webhooks\/stripe$/ },
 ];
 
 /** Public address lookups: each one is a request to the shared OpenStreetMap geocoder. */

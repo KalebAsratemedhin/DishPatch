@@ -17,11 +17,11 @@ export function Pricing() {
           <div className="grid overflow-hidden rounded-[2.5rem] bg-espresso text-cream md:grid-cols-2">
             <div className="p-10 md:p-14">
               <h2 className="font-display text-4xl font-semibold tracking-tight md:text-5xl">
-                Pay for what you deliver
+                One simple monthly plan
               </h2>
               <p className="mt-5 max-w-md text-lg leading-relaxed text-cream/70">
-                A simple monthly plan plus a fee per delivery. Quiet Tuesday or packed Friday, your
-                costs move with your volume, and every line is on the invoice.
+                Your plan is all we bill you for. Customers pay for delivery by distance when they
+                order online, and the price of the food goes straight to your own Stripe account.
               </p>
               <Link
                 href="/sign-in"

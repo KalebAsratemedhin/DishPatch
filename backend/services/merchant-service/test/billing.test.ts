@@ -10,12 +10,7 @@ import {
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { onDeliveryCompleted } from '../src/consumers/index.js';
-import {
-  distanceSurcharge,
-  includedDeliveries,
-  invoiceLines,
-  monthOf,
-} from '../src/modules/billing/pricing.js';
+import { invoiceLines, monthOf } from '../src/modules/billing/pricing.js';
 import { as, resetDatabase, setup, token, user } from './helpers.js';
 
 const databaseUrl = inject('databaseUrl');
@@ -23,29 +18,13 @@ const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const JAN = { start: day('2027-01-01'), end: day('2027-02-01') };
 
 describe('pricing', () => {
-  const growth = { plan: 'growth', priceMinor: 9900, includedDeliveries: 31 };
-  const trip = (n: number, extra = {}) => ({
-    completedAt: new Date(JAN.start.getTime() + n * 60_000),
-    plan: 'growth',
-    feeMinor: 449,
-    extraKm: 0,
-    distanceSurchargeMinor: 0,
-    zoneName: null,
-    zoneSurchargeMinor: 0,
-    ...extra,
-  });
+  const growth = { plan: 'growth', priceMinor: 9900 };
 
   it('uses calendar months in UTC, also across a year end', () => {
     expect(monthOf(new Date('2027-12-31T23:59:59Z'))).toEqual({
       start: day('2027-12-01'),
       end: day('2028-01-01'),
     });
-  });
-
-  it('charges started kilometres beyond the free distance', () => {
-    expect(distanceSurcharge(5)).toEqual({ extraKm: 0, minor: 0 });
-    expect(distanceSurcharge(5.01)).toEqual({ extraKm: 1, minor: 75 });
-    expect(distanceSurcharge(7.4)).toEqual({ extraKm: 3, minor: 225 });
   });
 
   it('shares a month between plans by time', () => {
@@ -55,38 +34,16 @@ describe('pricing', () => {
         ...growth,
         plan: 'starter',
         priceMinor: 0,
-        includedDeliveries: 0,
         startsAt: day('2026-12-05'),
         endsAt: switched,
       },
       { ...growth, startsAt: switched, endsAt: null },
     ];
-    // 21 of 31 days.
-    expect(includedDeliveries(plans, JAN.start, JAN.end)).toBe(21);
-    const { lines, totalMinor } = invoiceLines({ plans, usage: [], ...JAN });
-    expect(lines).toHaveLength(1);
+    const { lines, totalMinor } = invoiceLines({ plans, ...JAN });
+    // The free plan has no line; 21 of 31 days on the other.
+    expect(lines.map((l) => l.kind)).toEqual(['subscription']);
     expect(lines[0]!.description).toContain('part of the month');
     expect(totalMinor).toBe(Math.round((9900 * 21) / 31));
-  });
-
-  it('covers the first deliveries, bills the rest, and adds surcharges to all', () => {
-    const plans = [{ ...growth, includedDeliveries: 2, startsAt: day('2026-12-01'), endsAt: null }];
-    const usage = [
-      trip(3, { feeMinor: 349, plan: 'scale' }),
-      trip(1, { extraKm: 2, distanceSurchargeMinor: 150 }),
-      trip(2, { zoneName: 'Hills', zoneSurchargeMinor: 200 }),
-      trip(4),
-    ];
-    const { lines, totalMinor } = invoiceLines({ plans, usage, ...JAN });
-    expect(lines.map((l) => [l.kind, l.quantity, l.amountMinor])).toEqual([
-      ['subscription', 1, 9900],
-      ['included_deliveries', 2, 0],
-      ['deliveries', 1, 349],
-      ['deliveries', 1, 449],
-      ['distance_surcharge', 2, 150],
-      ['zone_surcharge', 1, 200],
-    ]);
-    expect(totalMinor).toBe(9900 + 349 + 449 + 150 + 200);
   });
 });
 
@@ -165,24 +122,31 @@ describe.skipIf(!databaseUrl)('billing (database)', () => {
     return sessionId;
   }
 
-  it('bills a month: usage, invoice with plan and delivery lines, card charged', async () => {
+  /** On a paid plan from the first of January, without a card. */
+  async function onGrowth() {
+    ctx.payments.enabled = false;
+    await api().put('/billing/plan').set(headers).send({ plan: 'growth' }).expect(200);
+    ctx.payments.enabled = true;
+  }
+
+  it('bills a month: the plan and nothing for its deliveries, card charged', async () => {
     expect(await overview()).toMatchObject({ plan: 'starter', status: 'active', card: null });
     await api().put('/billing/plan').set(headers).send({ plan: 'growth' }).expect(409);
     await addCard();
     await api().put('/billing/plan').set(headers).send({ plan: 'growth' }).expect(200);
 
-    const { includedDeliveries: included, deliveryFeeMinor: fee, priceMinor } = PLANS.growth;
     let again: () => Promise<void> = async () => undefined;
-    for (let i = 0; i < included + 2; i++) again = await deliver('2027-01-10T12:00:00Z');
+    for (let i = 0; i < 2; i++) again = await deliver('2027-01-10T12:00:00Z');
     await again(); // redelivered: counted once
     await deliver('2027-01-31T23:59:00Z', 6.2, 150);
-    expect(await events('usage.recorded')).toHaveLength(included + 3);
+    expect(await events('usage.recorded')).toHaveLength(3);
 
-    const total = priceMinor + 3 * fee + 2 * 75 + 150;
+    expect((await events('usage.recorded'))[2]).toMatchObject({ feeMinor: 0, surchargeMinor: 0 });
+
+    const total = PLANS.growth.priceMinor;
     const before = await overview();
     expect(before).toMatchObject({
-      deliveries: included + 3,
-      includedDeliveries: included,
+      deliveries: 3,
       card: { brand: 'visa', last4: '4242' },
     });
     expect(before.estimate.totalMinor).toBe(total);
@@ -203,15 +167,9 @@ describe.skipIf(!databaseUrl)('billing (database)', () => {
     ]);
     const detail = await invoice(issued!.id);
     expect(detail.billedTo).toBe('Pasta Place');
-    expect(detail.lines.map((l) => l.kind)).toEqual([
-      'subscription',
-      'included_deliveries',
-      'deliveries',
-      'distance_surcharge',
-      'zone_surcharge',
-    ]);
+    expect(detail.lines.map((l) => l.kind)).toEqual(['subscription']);
     expect(detail.lines.reduce((sum, l) => sum + l.amountMinor, 0)).toBe(total);
-    expect(detail.deliveries).toHaveLength(included + 3);
+    expect(detail.deliveries).toHaveLength(3);
     expect(detail.payments).toMatchObject([{ status: 'succeeded', card: 'Visa •••• 4242' }]);
 
     expect(await events('invoice.issued')).toMatchObject([
@@ -238,15 +196,19 @@ describe.skipIf(!databaseUrl)('billing (database)', () => {
   });
 
   it('issues nothing for a free month, and catches up on several', async () => {
-    await deliver('2027-02-10T12:00:00Z');
-    await deliver('2027-03-10T12:00:00Z');
+    // Deliveries alone cost nothing.
+    await deliver('2027-01-10T12:00:00Z');
+    at('2027-02-02T00:00:00Z');
+    await ctx.billing.tick();
+    expect(await invoices()).toEqual([]);
+    await onGrowth();
     at('2027-04-02T00:00:00Z');
     await ctx.billing.tick();
     expect((await invoices()).map((i) => [i.periodStart.slice(0, 7), i.totalMinor])).toEqual([
-      ['2027-03', PLANS.starter.deliveryFeeMinor],
-      ['2027-02', PLANS.starter.deliveryFeeMinor],
+      ['2027-03', 9900],
+      ['2027-02', Math.round((9900 * 27) / 28)],
     ]);
-    // A delivery reported after its month was invoiced goes on the next invoice.
+    // A delivery reported after its month was invoiced counts in the next.
     await deliver('2027-03-31T23:00:00Z');
     expect((await overview()).deliveries).toBe(1);
   });
@@ -297,6 +259,7 @@ describe.skipIf(!databaseUrl)('billing (database)', () => {
   it('never charges twice when Stripe’s answer is lost', async () => {
     await addCard();
     await deliver('2027-01-10T12:00:00Z');
+    await onGrowth();
     const usage = await api()
       .get('/internal/analytics/usage')
       .set(HEADERS.internalToken, token)
@@ -316,6 +279,7 @@ describe.skipIf(!databaseUrl)('billing (database)', () => {
   it('settles by webhook, once, and only when it is signed', async () => {
     await addCard();
     await deliver('2027-01-10T12:00:00Z');
+    await onGrowth();
     ctx.payments.outcomes.push({ status: 'processing' });
     at('2027-02-01T02:00:00Z');
     await ctx.billing.tick();
@@ -338,6 +302,7 @@ describe.skipIf(!databaseUrl)('billing (database)', () => {
 
   it('lets an owner pay by hand, without the card being charged meanwhile', async () => {
     await deliver('2027-01-10T12:00:00Z');
+    await onGrowth();
     at('2027-02-01T02:00:00Z');
     await ctx.billing.tick(); // no card on file
     const [open] = await invoices();
@@ -358,6 +323,7 @@ describe.skipIf(!databaseUrl)('billing (database)', () => {
 
   it('settles an invoice paid on Stripe’s page and keeps that card', async () => {
     await deliver('2027-01-10T12:00:00Z');
+    await onGrowth();
     at('2027-02-01T02:00:00Z');
     await ctx.billing.tick();
     const [open] = await invoices();
@@ -433,10 +399,78 @@ describe.skipIf(!databaseUrl)('billing (database)', () => {
     expect(statuses.sort()).toEqual([201, 201, 403]);
   });
 
+  it('connects the restaurant’s own Stripe account for its customers’ payments', async () => {
+    const status = async () =>
+      (await api().get('/billing/account').set(headers).expect(200)).body.status as string;
+    const connect = () => api().post('/billing/account/connect').set(headers);
+    const { body: branch } = await api()
+      .post('/branches')
+      .set(headers)
+      .send({
+        name: 'Soho',
+        address: { line1: '1 St', city: 'London', country: 'UK' },
+        deliveryRadiusKm: 3,
+        timezone: 'Europe/London',
+      })
+      .expect(201);
+    const seenByOrders = async () =>
+      (
+        await api()
+          .get(`/internal/branches/${branch.id}`)
+          .set(HEADERS.internalToken, token)
+          .expect(200)
+      ).body.stripeAccountId as string | null;
+
+    expect(await status()).toBe('none');
+    ctx.payments.connectOff = true;
+    expect((await connect().expect(503)).body.error.code).toBe('CONNECT_OFF');
+    ctx.payments.connectOff = false;
+
+    const pages = await Promise.all([connect().expect(200), connect().expect(200)]);
+    expect(pages[1].body).toEqual(pages[0].body); // one account, however often it is clicked
+    const accountId = sessionOf(pages[0].body.url);
+    expect(await status()).toBe('incomplete');
+    expect(await seenByOrders()).toBeNull();
+    const stripeSays = (change: object) =>
+      ctx.payments.accounts.set(accountId, {
+        ...ctx.payments.accounts.get(accountId)!,
+        ...change,
+      });
+    // The form was sent, but Stripe wants more: that's up to the restaurant, not a wait.
+    stripeSays({ submitted: true, needs: ['individual.id_number'], problems: ['Unreadable'] });
+    expect((await api().get('/billing/account').set(headers).expect(200)).body).toEqual({
+      status: 'incomplete',
+      accountId,
+      needs: ['individual.id_number'],
+      problems: ['Unreadable'],
+      payoutsReady: false,
+      dashboardUrl: 'https://stripe.test/dashboard',
+    });
+    stripeSays({ needs: [], problems: [] });
+    expect(await status()).toBe('review');
+    // Orders notice by themselves, before the owner looks again.
+    expect(await seenByOrders()).toBeNull();
+    stripeSays({ ready: true });
+    expect(await seenByOrders()).toBe(accountId);
+    expect(await status()).toBe('ready');
+
+    // Disconnected on Stripe's side.
+    ctx.payments.accounts.delete(accountId);
+    expect(await status()).toBe('none');
+    expect(await seenByOrders()).toBeNull();
+
+    ctx.payments.enabled = false;
+    expect(await status()).toBe('off');
+    await connect().expect(503);
+    const manager = as(user('Marco'), { id: scope.id, role: 'branch_manager', branchId: scope.id });
+    await api().get('/billing/account').set(manager).expect(403);
+    await api().post('/billing/account/connect').set(manager).expect(403);
+  });
+
   it('is for owners of that organization only', async () => {
     const manager = as(user('Marco'), { id: scope.id, role: 'branch_manager', branchId: scope.id });
     await api().get('/billing').set(manager).expect(403);
-    await deliver('2027-01-10T12:00:00Z');
+    await onGrowth();
     at('2027-02-01T02:00:00Z');
     await ctx.billing.tick();
     const [mine] = await invoices();

@@ -12,6 +12,7 @@ import {
 import { buildApp, type AppDeps } from '../src/app.js';
 import { createDb, type Db } from '../src/infra/db.js';
 import { createInMemoryLiveOrders } from '../src/infra/live.js';
+import { createFakeOrderPayments, type FakeOrderPayments } from './fake-payments.js';
 import { createOrdersService, type OrdersService } from '../src/modules/orders/index.js';
 
 export const token = 'test-internal-token-123';
@@ -35,6 +36,8 @@ const branch = (id: string, organizationId: string, name: string): BranchLookup 
   active: true,
   location: { lat: 51.5136, lng: -0.1365 },
   deliveryRadiusKm: 3,
+  // Elsewhere hasn't connected Stripe.
+  stripeAccountId: organizationId === ORG ? 'acct_pasta' : null,
 });
 
 const MENU: Record<string, { name: string; priceMinor: number; prep: number }> = {
@@ -52,6 +55,7 @@ export interface TestContext {
   unknownAddresses: Set<string>;
   clock: { now: Date | null };
   live: AppDeps['live'];
+  payments: FakeOrderPayments;
 }
 
 /** The app with a real database and fakes for merchant-service and Redis pub/sub. */
@@ -66,12 +70,15 @@ export function setup(databaseUrl = 'postgresql://unused@localhost:1/none'): Tes
     [ELSEWHERE, branch(ELSEWHERE, OTHER_ORG, 'Elsewhere')],
   ]);
   const live = createInMemoryLiveOrders();
+  const payments = createFakeOrderPayments();
   const deps: AppDeps = {
     logger: createLogger({ service: 'test', level: 'silent' }),
     internalToken: token,
     db,
     events: { publish: async () => undefined, notify: () => undefined },
     live,
+    payments,
+    storefrontUrl: 'http://shop.test',
     merchant: {
       branch: async (id) => branches.get(id) ?? null,
       geocode: async (address) =>
@@ -122,7 +129,16 @@ export function setup(databaseUrl = 'postgresql://unused@localhost:1/none'): Tes
     devRoutes: true,
   };
   const orders = createOrdersService(deps);
-  return { app: buildApp(deps, orders), orders, db, soldOut, unknownAddresses, clock, live };
+  return {
+    app: buildApp(deps, orders),
+    orders,
+    db,
+    soldOut,
+    unknownAddresses,
+    clock,
+    live,
+    payments,
+  };
 }
 
 export async function resetDatabase(db: Db) {

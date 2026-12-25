@@ -39,6 +39,14 @@ export function billingRoutes(billing: Billing) {
     res.json(await billing.confirmCheckout(tenant, req.body.sessionId));
   });
 
+  /** The restaurant's own Stripe account, for its customers' payments. */
+  router.get('/account', async (req, res) => {
+    res.json(await billing.account(requireOrgRole(req, 'org_owner')));
+  });
+  router.post('/account/connect', async (req, res) => {
+    res.json(await billing.connectAccount(requireOrgRole(req, 'org_owner')));
+  });
+
   router.get('/invoices', async (req, res) => {
     res.json(await billing.invoices(requireOrgRole(req, 'org_owner')));
   });

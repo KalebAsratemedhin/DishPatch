@@ -187,6 +187,8 @@ function InvoiceBody({
 }) {
   const branches = useListBranchesQuery(organizationId);
   const branchName = (id: string) => branches.data?.find((b) => b.id === id)?.name ?? 'Branch';
+  // Only on invoices from when deliveries were billed to restaurants.
+  const surcharged = invoice.deliveries.some((d) => d.surchargeMinor > 0);
   return (
     <div className="grid gap-8">
       <InvoiceLines
@@ -227,7 +229,7 @@ function InvoiceBody({
                 <TableHead>Date</TableHead>
                 <TableHead>Branch</TableHead>
                 <TableHead className="text-right">Distance</TableHead>
-                <TableHead className="text-right">Surcharge</TableHead>
+                {surcharged && <TableHead className="text-right">Surcharge</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -238,9 +240,11 @@ function InvoiceBody({
                   <TableCell className="text-right tabular-nums">
                     {d.distanceKm.toFixed(1)} km
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {d.surchargeMinor > 0 ? formatMoney(d.surchargeMinor, invoice.currency) : '–'}
-                  </TableCell>
+                  {surcharged && (
+                    <TableCell className="text-right tabular-nums">
+                      {d.surchargeMinor > 0 ? formatMoney(d.surchargeMinor, invoice.currency) : '–'}
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>

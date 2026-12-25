@@ -194,7 +194,8 @@ function ReportBody({ report, isOwner }: { report: MerchantReport; isOwner: bool
             rows={report.channels.map((c) => ({ name: channelLabel(c.channel), value: c.orders }))}
           />
         </Panel>
-        {fees && (
+        {/* Only for periods when deliveries were billed to restaurants. */}
+        {fees && fees.feesMinor + fees.surchargesMinor > 0 && (
           <Panel title="Delivery costs">
             <dl className="grid gap-2 text-sm">
               <Cost

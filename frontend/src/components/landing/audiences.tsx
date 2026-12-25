@@ -126,7 +126,7 @@ const AUDIENCES: Array<{
   {
     who: 'The corner café',
     headline: 'Delivery, without buying a single scooter.',
-    body: 'Switch it on this week. Our couriers turn up when your flat white and banana bread are ready, and you pay per delivery, not per bike.',
+    body: 'Switch it on this week. Our couriers turn up when your flat white and banana bread are ready, and the customer pays for delivery, not you.',
     size: 'One site',
     panel: 'bg-saffron text-espresso',
     art: <CafeArt />,

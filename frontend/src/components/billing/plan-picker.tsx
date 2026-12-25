@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  DISTANCE_SURCHARGE,
   isUpgrade,
   PLAN_IDS,
   PLANS,
@@ -29,10 +28,7 @@ import { toast } from 'sonner';
 import { billingDay } from '@/lib/billing';
 import { useChangePlanMutation } from '@/store/api/billing-api';
 
-const featuresOf = (plan: Plan, currency: string) => [
-  plan.includedDeliveries > 0
-    ? `${plan.includedDeliveries} deliveries included, then ${formatMoney(plan.deliveryFeeMinor, currency)} each`
-    : `${formatMoney(plan.deliveryFeeMinor, currency)} per delivery`,
+const featuresOf = (plan: Plan) => [
   plan.branchLimit === null ? 'Unlimited branches' : `Up to ${plan.branchLimit} branches`,
   plan.menuItemLimit === null ? 'Unlimited menu items' : `Up to ${plan.menuItemLimit} menu items`,
   plan.analytics === 'advanced' ? 'Advanced reports' : 'Basic reports',
@@ -55,9 +51,7 @@ export function PlanPicker({ billing }: { billing: BillingOverview }) {
     <section>
       <h2 className="text-lg font-semibold">Plan</h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        Deliveries beyond {DISTANCE_SURCHARGE.freeKm} km cost{' '}
-        {formatMoney(DISTANCE_SURCHARGE.perKmMinor, currency)} more per extra kilometre, and some
-        zones have a surcharge.
+        A monthly fee and nothing per delivery: customers pay for those.
       </p>
       <ul className="mt-4 grid gap-4 lg:grid-cols-3">
         {PLAN_IDS.map((id) => {
@@ -87,7 +81,7 @@ export function PlanPicker({ billing }: { billing: BillingOverview }) {
                 <span className="text-sm text-muted-foreground">a month</span>
               </p>
               <ul className="grid flex-1 content-start gap-2 text-sm">
-                {featuresOf(plan, currency).map((feature) => (
+                {featuresOf(plan).map((feature) => (
                   <li key={feature} className="flex gap-2">
                     <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
                     {feature}

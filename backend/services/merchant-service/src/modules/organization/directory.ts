@@ -27,6 +27,10 @@ export type ListedBranch = BranchInfo;
 /** Read-only branch lookups for other modules (they never query this module's tables). */
 export interface BranchDirectory {
   find(branchId: string): Promise<BranchInfo | null>;
+  /** Every branch of a listed restaurant, by name; none while it is unlisted. */
+  ofListed(organizationId: string): Promise<BranchInfo[]>;
+  /** How many branches each of these organizations has. */
+  counts(organizationIds: string[]): Promise<Map<string, number>>;
   /** Ids of every branch of an organization. */
   idsOf(organizationId: string): Promise<string[]>;
   /**
@@ -128,6 +132,25 @@ export function createBranchDirectory(db: Db): BranchDirectory {
         take,
       });
       return rows.map(info);
+    },
+    async ofListed(organizationId) {
+      const rows = await db.branch.findMany({
+        where: { organizationId, organization: { listed: true } },
+        include: {
+          serviceHours: true,
+          organization: { select: { name: true, phone: true, coverPublicId: true } },
+        },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      });
+      return rows.map(info);
+    },
+    async counts(organizationIds) {
+      const rows = await db.branch.groupBy({
+        by: ['organizationId'],
+        where: { organizationId: { in: organizationIds } },
+        _count: true,
+      });
+      return new Map(rows.map((row) => [row.organizationId, row._count]));
     },
     async idsOf(organizationId) {
       const rows = await db.branch.findMany({ where: { organizationId }, select: { id: true } });

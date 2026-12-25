@@ -2,7 +2,7 @@
 
 import type { PublicRestaurant, RatingSummary } from '@dishpatch/contracts';
 import { cn } from '@dishpatch/ui/lib/utils';
-import { Bike, ImageIcon, MapPin, ShoppingBag } from 'lucide-react';
+import { Bike, ImageIcon, MapPin, ShoppingBag, Store } from 'lucide-react';
 import Link from 'next/link';
 import { useRatingsQuery } from '@/store';
 import { RatingPill } from '@dishpatch/ui/components/stars';
@@ -13,7 +13,7 @@ export function useRatings(restaurants: PublicRestaurant[]) {
   return useRatingsQuery(ids, { skip: ids.length === 0 }).data?.ratings ?? {};
 }
 
-/** A restaurant branch in discovery: opens its ordering page. */
+/** A restaurant in discovery: opens its best branch's ordering page, which lists the others. */
 export function RestaurantCard({
   restaurant: r,
   rating,
@@ -69,6 +69,11 @@ export function RestaurantCard({
         <RatingPill rating={rating} />
         {r.dishes.length > 0 && <p className="line-clamp-1 text-sm">{r.dishes.join(' · ')}</p>}
         <p className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs text-muted-foreground">
+          {r.branchCount > 1 && (
+            <span className="inline-flex items-center gap-1">
+              <Store className="size-3.5" /> {r.branchCount} branches
+            </span>
+          )}
           {r.distanceKm !== null && (
             <span className="inline-flex items-center gap-1">
               <MapPin className="size-3.5" />

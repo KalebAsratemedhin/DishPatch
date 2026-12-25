@@ -13,6 +13,10 @@ const ALLOWED: { method: string; path: RegExp; cookies?: true }[] = [
   // Address search and pin-to-address on the delivery map.
   { method: 'GET', path: /^\/merchant\/public\/geocoding\/(search|reverse)$/ },
   { method: 'POST', path: new RegExp(`^/order/public/branches/${UUID}/orders$`, 'i') },
+  // Paying online: whether it's possible, and what became of a payment.
+  { method: 'GET', path: new RegExp(`^/order/public/branches/${UUID}/payment-options$`, 'i') },
+  { method: 'POST', path: new RegExp(`^/order/public/branches/${UUID}/delivery-quote$`, 'i') },
+  { method: 'GET', path: /^\/order\/public\/payments\/[\w-]+$/ },
   {
     method: 'POST',
     path: /^\/identity\/customer\/auth\/(register|login|refresh|logout)$/,

@@ -31,7 +31,7 @@ export function Featured() {
     <>
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {restaurants.map((r) => (
-          <li key={r.branchId}>
+          <li key={r.restaurantId}>
             <RestaurantCard restaurant={r} rating={ratings[r.restaurantId]} />
           </li>
         ))}

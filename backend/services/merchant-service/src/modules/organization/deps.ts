@@ -21,7 +21,7 @@ export interface OrganizationDeps {
   /** Frontend URL, for links in emails. */
   appUrl: string;
   /** Starts new organizations' subscriptions and holds them to their plan's limits. */
-  billing: Pick<Billing, 'start' | 'assertRoomFor' | 'plans'>;
+  billing: Pick<Billing, 'start' | 'assertRoomFor' | 'plans' | 'paymentAccountOf'>;
   /** Called after a branch's details or hours change (e.g. to drop its cached menu). */
   onBranchChanged?: (branchId: string) => Promise<void>;
 }

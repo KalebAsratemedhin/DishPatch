@@ -7,7 +7,7 @@ import { FullPageMessage, FullPageSpinner } from '@dishpatch/ui/components/full-
 import { errorMessage, errorStatus } from '@dishpatch/ui/lib/api-error';
 import { formatDelta, formatMoney } from '@dishpatch/ui/lib/money';
 import { cn } from '@dishpatch/ui/lib/utils';
-import { ArrowLeft, Check, MapPin, Navigation, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Check, CreditCard, MapPin, Navigation, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect } from 'react';
 import { customerStatus, isActive, placedAt, statusTone } from '@/lib/orders';
@@ -114,11 +114,28 @@ export function OrderStatusPage({
         )}
       </header>
 
-      {stopped ? (
-        <p className="rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3">
-          {customerStatus(order)}
-          {stopped.reason ? `: ${stopped.reason}` : '.'}
-        </p>
+      {order.paymentToken ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-saffron/50 bg-saffron/10 px-4 py-3">
+          <p>The restaurant gets your order once it’s paid.</p>
+          <Link href={`/pay/${order.paymentToken}?cancelled=1`} className={buttonVariants()}>
+            <CreditCard /> Pay now
+          </Link>
+        </div>
+      ) : stopped ? (
+        <div className="grid gap-1 rounded-2xl border border-destructive/30 bg-destructive/5 px-4 py-3">
+          <p>
+            {customerStatus(order)}
+            {stopped.reason ? `: ${stopped.reason}` : '.'}
+          </p>
+          {order.paymentStatus === 'refunding' && (
+            <p className="text-sm text-muted-foreground">Your payment is being refunded.</p>
+          )}
+          {order.paymentStatus === 'refunded' && (
+            <p className="text-sm text-muted-foreground">
+              Your payment was refunded. It can take a few days to show on your card.
+            </p>
+          )}
+        </div>
       ) : (
         <ol className="grid gap-0 rounded-[1.5rem] border bg-card p-6">
           {steps.map((step, i) => {
@@ -176,8 +193,16 @@ export function OrderStatusPage({
               </span>
             </li>
           ))}
+          {order.deliveryFeeMinor > 0 && (
+            <li className="flex justify-between px-4 py-3">
+              <span>Delivery</span>
+              <span className="tabular-nums">
+                {formatMoney(order.deliveryFeeMinor, order.currency)}
+              </span>
+            </li>
+          )}
           <li className="flex justify-between px-4 py-3 font-semibold">
-            <span>Total</span>
+            <span>Total{order.paymentStatus === 'paid' && ' (paid)'}</span>
             <span className="tabular-nums">{formatMoney(order.totalMinor, order.currency)}</span>
           </li>
         </ul>

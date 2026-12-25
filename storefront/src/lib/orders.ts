@@ -1,7 +1,10 @@
 import type { CustomerOrder, OrderStatus } from '@dishpatch/contracts';
 
 /** How an order's status reads to the person who ordered it. */
-export function customerStatus(order: Pick<CustomerOrder, 'status' | 'fulfillment'>): string {
+export function customerStatus(
+  order: Pick<CustomerOrder, 'status' | 'fulfillment' | 'paymentStatus'>,
+): string {
+  if (order.paymentStatus === 'pending') return 'Waiting for payment';
   const pickup = order.fulfillment === 'pickup';
   const labels: Record<OrderStatus, string> = {
     received: 'Waiting for the restaurant',

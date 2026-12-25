@@ -60,9 +60,33 @@ export interface Payments {
   }): Promise<ChargeResult>;
   chargeResult(intentId: string): Promise<ChargeResult>;
   removeCard(paymentMethodId: string): Promise<void>;
+  /** A Stripe account of the restaurant's own, connected to ours. Throws ConnectRefusedError. */
+  createAccount(input: { organizationId: string; name: string; email?: string }): Promise<string>;
+  /** A page where the restaurant signs in to Stripe or fills in its details. */
+  accountPage(input: { accountId: string; returnUrl: string }): Promise<string>;
+  /** Null: the account is gone or no longer connected to ours. */
+  account(accountId: string): Promise<ConnectedAccount | null>;
+  /** Where a restaurant signs in to Stripe. */
+  dashboardUrl: string;
   /** Checks the signature (throws on a bad one). Null: not something we act on. */
   readWebhook(body: Buffer, signature: string): PaymentNotice | null;
 }
+
+/** A restaurant's own account, as Stripe sees it. */
+export interface ConnectedAccount {
+  /** It can take payments. */
+  ready: boolean;
+  /** The restaurant went through Stripe's form. */
+  submitted: boolean;
+  /** Stripe pays out to its bank. */
+  payoutsReady: boolean;
+  /** Details Stripe is waiting for. */
+  needs: string[];
+  problems: string[];
+}
+
+/** Our own Stripe account isn't set up to connect restaurants (Stripe Connect). */
+export class ConnectRefusedError extends Error {}
 
 /** Stripe adds the session id where this stands. */
 export const CHECKOUT_ID_PLACEHOLDER = '{CHECKOUT_SESSION_ID}';
@@ -108,6 +132,7 @@ export function createStripePayments(options: {
 
   return {
     enabled: true,
+    dashboardUrl: `https://dashboard.stripe.com${/^(sk|rk)_test_/.test(options.secretKey) ? '/test' : ''}`,
 
     async createCustomer({ organizationId, name, email }) {
       const customer = await stripe.customers.create(
@@ -236,9 +261,61 @@ export function createStripePayments(options: {
       await stripe.paymentMethods.detach(paymentMethodId);
     },
 
+    async createAccount({ organizationId, name, email }) {
+      try {
+        // Their own full account: they pay Stripe's fees and handle disputes.
+        const account = await stripe.accounts.create({
+          type: 'standard',
+          email,
+          business_profile: { name },
+          metadata: { organizationId },
+        });
+        return account.id;
+      } catch (err) {
+        if (err instanceof Stripe.errors.StripeInvalidRequestError) {
+          throw new ConnectRefusedError(err.message, { cause: err });
+        }
+        throw err;
+      }
+    },
+
+    async accountPage({ accountId, returnUrl }) {
+      const page = await stripe.accountLinks.create({
+        account: accountId,
+        type: 'account_onboarding',
+        return_url: returnUrl,
+        refresh_url: returnUrl,
+      });
+      return page.url;
+    },
+
+    async account(accountId) {
+      try {
+        const account = await stripe.accounts.retrieve(accountId);
+        const { currently_due, past_due, errors } = account.requirements ?? {};
+        return {
+          ready: account.charges_enabled,
+          submitted: account.details_submitted,
+          payoutsReady: account.payouts_enabled,
+          needs: [...new Set([...(past_due ?? []), ...(currently_due ?? [])])],
+          problems: [...new Set((errors ?? []).map((e) => e.reason))],
+        };
+      } catch (err) {
+        if (
+          err instanceof Stripe.errors.StripeError &&
+          (err.code === 'account_invalid' || err.code === 'resource_missing')
+        ) {
+          return null;
+        }
+        throw err;
+      }
+    },
+
     readWebhook(body, signature) {
       if (!options.webhookSecret) throw new Error('STRIPE_WEBHOOK_SECRET is not set');
       const event = stripe.webhooks.constructEvent(body, signature, options.webhookSecret);
+      // Customers paying a restaurant on its own account: order-service's business.
+      if (event.account) return null;
       switch (event.type) {
         case 'checkout.session.completed':
           return { kind: 'checkout', sessionId: event.data.object.id };
@@ -272,6 +349,10 @@ export function createDisabledPayments(): Payments {
     charge: off,
     chargeResult: off,
     removeCard: off,
+    createAccount: off,
+    accountPage: off,
+    account: off,
+    dashboardUrl: '',
     readWebhook: () => null,
   };
 }

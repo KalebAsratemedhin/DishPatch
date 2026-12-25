@@ -1,4 +1,11 @@
-import type { ChargeResult, Checkout, Payments, SavedCard } from '../src/infra/payments.js';
+import {
+  ConnectRefusedError,
+  type ChargeResult,
+  type Checkout,
+  type ConnectedAccount,
+  type Payments,
+  type SavedCard,
+} from '../src/infra/payments.js';
 
 type ChargeInput = Parameters<Payments['charge']>[0];
 
@@ -8,6 +15,10 @@ export interface FakePayments extends Payments {
   charges: ChargeInput[];
   checkouts: Map<string, Checkout>;
   removed: string[];
+  /** Restaurants' own accounts by id; delete one to disconnect it. */
+  accounts: Map<string, ConnectedAccount>;
+  /** Our account can't connect restaurants. */
+  connectOff: boolean;
   /** Someone finishes a payment page with this card. */
   complete(sessionId: string, last4: string): void;
   clear(): void;
@@ -47,12 +58,16 @@ export function createFakePayments(): FakePayments {
     charges: [],
     checkouts: new Map(),
     removed: [],
+    accounts: new Map(),
+    connectOff: false,
     clear() {
       fake.enabled = true;
       fake.outcomes.length = 0;
       fake.charges.length = 0;
       fake.checkouts.clear();
       fake.removed.length = 0;
+      fake.accounts.clear();
+      fake.connectOff = false;
       results.clear();
     },
     complete(sessionId, last4) {
@@ -94,6 +109,21 @@ export function createFakePayments(): FakePayments {
       return result.status === 'processing' ? { ...result, status: 'succeeded' } : result;
     },
     removeCard: async (id) => void fake.removed.push(id),
+    async createAccount() {
+      if (fake.connectOff) throw new ConnectRefusedError('Sign up for Connect');
+      const id = `acct_${++n}`;
+      fake.accounts.set(id, {
+        ready: false,
+        submitted: false,
+        payoutsReady: false,
+        needs: ['external_account'],
+        problems: [],
+      });
+      return id;
+    },
+    dashboardUrl: 'https://stripe.test/dashboard',
+    accountPage: async ({ accountId }) => `https://stripe.test/connect/${accountId}`,
+    account: async (id) => fake.accounts.get(id) ?? null,
     readWebhook(body, signature) {
       if (signature !== 'good') throw new Error('Bad signature');
       return JSON.parse(body.toString());

@@ -47,6 +47,11 @@ describe('customer routes', () => {
     expect(customerMayCall('PUT', `/order/customer/orders/${BRANCH}/review`)).toBe(true);
     expect(isPublicRoute('GET', `/order/public/restaurants/${BRANCH}/reviews`)).toBe(true);
     expect(isPublicRoute('GET', '/order/public/ratings')).toBe(true);
+    // Paying for an order, guests included.
+    expect(isPublicRoute('GET', '/order/public/branches/b1/payment-options')).toBe(true);
+    expect(isPublicRoute('POST', '/order/public/branches/b1/delivery-quote')).toBe(true);
+    expect(isPublicRoute('GET', '/order/public/payments/some-token')).toBe(true);
+    expect(isPublicRoute('POST', '/order/public/webhooks/stripe')).toBe(true);
     // Placing a delivery address on the map at checkout, guests included.
     expect(isPublicRoute('GET', '/merchant/public/geocoding/search')).toBe(true);
     expect(isPublicRoute('GET', '/merchant/public/geocoding/reverse')).toBe(true);

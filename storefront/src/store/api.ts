@@ -6,7 +6,11 @@ import type {
   CustomerAddress,
   CustomerAddressBody,
   CustomerAuthResponse,
+  DeliveryQuote,
+  DeliveryQuoteBody,
+  OrderPayment,
   OrderReview,
+  PaymentOptions,
   RestaurantRatings,
   RestaurantReviews,
   RestaurantReviewsQuery,
@@ -94,6 +98,19 @@ export const storefrontApi = createApi({
         params: { lat: lat.toFixed(5), lng: lng.toFixed(5) },
       }),
       keepUnusedDataFor: 600,
+    }),
+    paymentOptions: build.query<PaymentOptions, string>({
+      query: (branchId) => `/order/public/branches/${branchId}/payment-options`,
+    }),
+    deliveryQuote: build.query<DeliveryQuote, DeliveryQuoteBody & { branchId: string }>({
+      query: ({ branchId, ...body }) => ({
+        url: `/order/public/branches/${branchId}/delivery-quote`,
+        method: 'POST',
+        body,
+      }),
+    }),
+    orderPayment: build.query<OrderPayment, string>({
+      query: (token) => `/order/public/payments/${encodeURIComponent(token)}`,
     }),
     placeOrder: build.mutation<
       PlacedOrder,
@@ -233,6 +250,9 @@ export const {
   useSearchRestaurantsQuery,
   useGetMenuQuery,
   usePlaceOrderMutation,
+  usePaymentOptionsQuery,
+  useDeliveryQuoteQuery,
+  useOrderPaymentQuery,
   useSignUpMutation,
   useSignInMutation,
   useSignOutMutation,

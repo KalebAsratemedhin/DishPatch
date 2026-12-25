@@ -219,7 +219,7 @@ export function Discover() {
             )}
           >
             {restaurants.map((r) => (
-              <li key={r.branchId}>
+              <li key={r.restaurantId}>
                 <RestaurantCard restaurant={r} rating={ratings[r.restaurantId]} />
               </li>
             ))}

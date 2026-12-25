@@ -27,6 +27,7 @@ import {
   Trash2,
   User,
 } from 'lucide-react';
+import { skipToken } from '@reduxjs/toolkit/query';
 import Link from 'next/link';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ChoiceCards } from '@dishpatch/ui/components/choice-cards';
@@ -43,10 +44,13 @@ import { errorCode, errorDetails, errorMessage, errorStatus } from '@dishpatch/u
 import { validate, type FieldErrors } from '@dishpatch/ui/lib/form';
 import { formatMoney } from '@dishpatch/ui/lib/money';
 import { cn } from '@dishpatch/ui/lib/utils';
+import { cartKey, startPaying } from '@/lib/cart';
 import {
   useAddAddressMutation,
   useAddressesQuery,
   useGetMenuQuery,
+  useDeliveryQuoteQuery,
+  usePaymentOptionsQuery,
   usePlaceOrderMutation,
   useRestaurantReviewsQuery,
   useSession,
@@ -70,7 +74,6 @@ interface Contact {
   email: string;
 }
 
-const cartKey = (branchId: string) => `dishpatch.cart.${branchId}`;
 const CONTACT_KEY = 'dishpatch.customer';
 
 function readJson<T>(key: string, fallback: T): T {
@@ -100,8 +103,9 @@ const optionNames = (line: Line) =>
 export function OrderingPage({ branchId }: { branchId: string }) {
   const menu = useGetMenuQuery(branchId, { refetchOnFocus: true });
 
-  if (menu.isLoading) return <FullPageSpinner label="Loading the menu" />;
-  if (!menu.data) {
+  // `currentData`: when switching branch, never the previous branch's menu.
+  if (!menu.currentData && menu.isFetching) return <FullPageSpinner label="Loading the menu" />;
+  if (!menu.currentData) {
     const missing = errorStatus(menu.error) === 404;
     return (
       <FullPageMessage
@@ -111,7 +115,8 @@ export function OrderingPage({ branchId }: { branchId: string }) {
       />
     );
   }
-  return <Storefront menu={menu.data} refetch={() => menu.refetch()} />;
+  // Keyed: each branch has its own cart.
+  return <Storefront key={branchId} menu={menu.currentData} refetch={() => menu.refetch()} />;
 }
 
 function Storefront({ menu, refetch }: { menu: PublicMenu; refetch: () => void }) {
@@ -257,6 +262,8 @@ function Storefront({ menu, refetch }: { menu: PublicMenu; refetch: () => void }
           )}
         </div>
       </header>
+
+      {menu.branches.length > 1 && <Branches menu={menu} />}
 
       <nav className="sticky top-16 z-20 border-b bg-background/95 backdrop-blur-sm">
         <div className="mx-auto flex w-full max-w-6xl gap-1.5 overflow-x-auto px-5 py-3 [scrollbar-width:none] sm:px-8">
@@ -428,6 +435,68 @@ function Storefront({ menu, refetch }: { menu: PublicMenu; refetch: () => void }
         }}
       />
     </div>
+  );
+}
+
+/** The restaurant's branches, to order from another one. Each has its own prices and cart. */
+function Branches({ menu }: { menu: PublicMenu }) {
+  return (
+    <section aria-labelledby="branches" className="border-b bg-muted/30">
+      <div className="mx-auto w-full max-w-6xl px-5 py-5 sm:px-8">
+        <h2 id="branches" className="font-heading text-lg font-semibold">
+          {menu.branches.length} branches
+        </h2>
+        <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {menu.branches.map((b) => {
+            const current = b.branchId === menu.branchId;
+            const open = b.acceptingOrders && b.openNow;
+            return (
+              <li key={b.branchId}>
+                <Link
+                  href={`/${b.branchId}`}
+                  aria-current={current ? 'page' : undefined}
+                  className={cn(
+                    'flex h-full items-start gap-3 rounded-2xl border bg-card p-3.5 transition-colors hover:border-input-hover focus-visible:ring-4 focus-visible:ring-primary/20 focus-visible:outline-none',
+                    current && 'border-primary bg-primary/5',
+                  )}
+                >
+                  <MapPin
+                    className={cn(
+                      'mt-0.5 size-4 shrink-0',
+                      current ? 'text-primary' : 'text-muted-foreground',
+                    )}
+                    aria-hidden
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium break-words">{b.name}</span>
+                    <span className="block text-sm break-words text-muted-foreground">
+                      {b.address.line1}, {b.address.city}
+                    </span>
+                    {current && (
+                      <span className="mt-1 block text-xs font-medium text-primary">
+                        You’re ordering from here
+                      </span>
+                    )}
+                  </span>
+                  <span
+                    className={cn(
+                      'shrink-0 rounded-md px-2 py-0.5 text-xs font-medium',
+                      open
+                        ? 'bg-success/15 text-success'
+                        : b.acceptingOrders
+                          ? 'bg-muted text-muted-foreground'
+                          : 'bg-warning/15 text-warning',
+                    )}
+                  >
+                    {open ? 'Open now' : b.acceptingOrders ? 'Closed now' : 'Not taking orders'}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </section>
   );
 }
 
@@ -636,6 +705,51 @@ function Checkout({
   // One key per attempt to buy this cart: a retry after a dropped connection can't order twice.
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
   const [place, placing] = usePlaceOrderMutation();
+  const payment = usePaymentOptionsQuery(menu.branchId, { refetchOnMountOrArgChange: true });
+  const payOnline = payment.data?.online ?? false;
+  // Paid online, delivery costs extra by distance. A saved address or a pin is priced at once; a
+  // typed one when they press the button (address lookups aren't for every keystroke).
+  // The same address as the order's, so that both find the same place.
+  const typed = {
+    line1: address.line1.trim(),
+    line2: address.line2.trim() || undefined,
+    city: address.city.trim(),
+    postalCode: address.postalCode.trim() || undefined,
+    country: address.country.trim(),
+  };
+  const [pricedAddress, setPricedAddress] = useState<string | null>(null);
+  const pin = chosen ? chosen.location : address.location;
+  const priceFor = pin
+    ? { location: pin }
+    : chosen
+      ? {
+          address: {
+            line1: chosen.line1,
+            line2: chosen.line2 ?? undefined,
+            city: chosen.city,
+            postalCode: chosen.postalCode ?? undefined,
+            country: chosen.country,
+          },
+        }
+      : pricedAddress === JSON.stringify(typed)
+        ? { address: typed }
+        : null;
+  const paysDelivery = payOnline && fulfillment === 'delivery';
+  const quote = useDeliveryQuoteQuery(
+    paysDelivery && priceFor ? { branchId: menu.branchId, ...priceFor } : skipToken,
+  );
+  const delivery = paysDelivery && priceFor ? quote.currentData : undefined;
+  const pricing = paysDelivery && priceFor !== null && quote.isFetching;
+  const priceError = paysDelivery && priceFor && !pricing ? quote.error : undefined;
+  const toPay = total + (delivery?.feeMinor ?? 0);
+  // On the way to the payment page.
+  const [leaving, setLeaving] = useState(false);
+  // Back from the payment page with the browser's Back button: the page may be as it was left.
+  useEffect(() => {
+    const back = (event: PageTransitionEvent) => event.persisted && setLeaving(false);
+    window.addEventListener('pageshow', back);
+    return () => window.removeEventListener('pageshow', back);
+  }, []);
 
   const blocked = lines.some((l) => !l.item.availableNow);
 
@@ -643,6 +757,7 @@ function Checkout({
     event.preventDefault();
     const result = validate(publicOrderBody, {
       channel: 'web',
+      payOnline,
       fulfillment,
       customer: contact,
       deliveryAddress:
@@ -657,10 +772,17 @@ function Checkout({
     setErrors(result.errors ?? {});
     setFormError(result.errors ? formErrorFor(result.errors) : null);
     if (!result.data) return;
+    if (paysDelivery && !delivery) {
+      // First the price of delivery; they press again once they've seen it.
+      if (priceFor) void quote.refetch();
+      else setPricedAddress(JSON.stringify(typed));
+      return;
+    }
     localStorage.setItem(CONTACT_KEY, JSON.stringify(contact));
     try {
       const order = await place({
         ...result.data,
+        deliveryFeeMinor: delivery?.feeMinor,
         branchId: menu.branchId,
         idempotencyKey,
       }).unwrap();
@@ -668,9 +790,18 @@ function Checkout({
       setProblems(new Map());
       if (fulfillment === 'delivery' && !chosen && signedIn && saveAs !== null) {
         // Best effort: the order is placed either way.
-        void addAddress({ ...address, label: saveAs.trim() || 'Home' })
+        // Finished before leaving for the payment page, which would cut it short.
+        const saving = addAddress({ ...address, label: saveAs.trim() || 'Home' })
           .unwrap()
           .catch(() => undefined);
+        if (order.paymentUrl) await saving;
+      }
+      if (order.paymentUrl) {
+        // The cart stays until it's paid, in case they come back without paying.
+        startPaying(order.id);
+        setLeaving(true);
+        window.location.assign(order.paymentUrl);
+        return;
       }
       onPlaced(order);
     } catch (error) {
@@ -682,6 +813,11 @@ function Checkout({
         setIdempotencyKey(crypto.randomUUID());
         onProblem();
       }
+      if (code === 'DELIVERY_FEE_CHANGED' && priceFor) void quote.refetch();
+      // The restaurant stopped taking online payments, or started again.
+      if (code === 'PAYMENT_UNAVAILABLE') void payment.refetch();
+      // That attempt is over: the next one is a new order.
+      if (code === 'PAYMENT_EXPIRED') setIdempotencyKey(crypto.randomUUID());
       if (code === 'ADDRESS_NOT_FOUND' || code === 'OUT_OF_DELIVERY_AREA') {
         setErrors({
           'deliveryAddress.line1':
@@ -721,15 +857,35 @@ function Checkout({
           form="checkout"
           size="lg"
           className="w-full justify-between"
-          disabled={!canOrder || blocked || lines.length === 0 || placing.isLoading}
+          disabled={
+            leaving ||
+            payment.isLoading ||
+            pricing ||
+            !canOrder ||
+            blocked ||
+            lines.length === 0 ||
+            placing.isLoading
+          }
         >
-          <span>{placing.isLoading ? 'Placing your order…' : 'Place order'}</span>
-          <span className="tabular-nums">{formatMoney(total, menu.currency)}</span>
+          <span>
+            {leaving
+              ? 'Opening the payment page…'
+              : placing.isLoading
+                ? 'Placing your order…'
+                : pricing
+                  ? 'Working out delivery…'
+                  : paysDelivery && !delivery
+                    ? 'See the delivery price'
+                    : payOnline
+                      ? 'Continue to payment'
+                      : 'Place order'}
+          </span>
+          <span className="tabular-nums">{formatMoney(toPay, menu.currency)}</span>
         </Button>
       }
     >
       <form id="checkout" onSubmit={onSubmit} noValidate className="grid gap-7">
-        <FormError message={formError} />
+        <FormError message={formError ?? (priceError ? errorMessage(priceError) : null)} />
         <section className="grid gap-3">
           <CartLines
             lines={lines}
@@ -738,12 +894,32 @@ function Checkout({
             problems={problems}
           />
           {lines.length > 0 && (
-            <div className="flex justify-between border-t pt-3 font-semibold">
-              <span>Total</span>
-              <span className="tabular-nums">{formatMoney(total, menu.currency)}</span>
+            <div className="grid gap-2 border-t pt-3">
+              {paysDelivery && (
+                <div className="flex justify-between text-sm">
+                  <span>Delivery{delivery && ` (${delivery.distanceKm.toFixed(1)} km)`}</span>
+                  <span className="text-muted-foreground tabular-nums">
+                    {delivery
+                      ? formatMoney(delivery.feeMinor, menu.currency)
+                      : pricing
+                        ? '…'
+                        : 'Depends on distance'}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between font-semibold">
+                <span>{paysDelivery && !delivery ? 'Total without delivery' : 'Total'}</span>
+                <span className="tabular-nums">{formatMoney(toPay, menu.currency)}</span>
+              </div>
             </div>
           )}
-          <p className="text-sm text-muted-foreground">You pay the restaurant directly.</p>
+          {payment.data && (
+            <p className="text-sm text-muted-foreground">
+              {payOnline
+                ? 'You pay by card on the next page. The restaurant gets your order once it’s paid.'
+                : 'You pay the restaurant directly.'}
+            </p>
+          )}
         </section>
 
         <section className="grid gap-4">

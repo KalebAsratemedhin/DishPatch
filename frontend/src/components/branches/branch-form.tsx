@@ -233,10 +233,10 @@ export function BranchForm(props: Props) {
       <FormCard
         title="Location"
         description="Find the kitchen, then drag the pin to the door couriers should collect from."
-        bodyClassName="lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-6"
+        bodyClassName="grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]"
       >
-        {/* Left: what and where */}
-        <div className="grid content-start gap-5">
+        {/* Left: what and where. grid-cols-1 keeps long addresses from widening the column. */}
+        <div className="grid grid-cols-1 content-start gap-5">
           {field('name', 'Branch name', { icon: Store, placeholder: 'e.g. Soho' })}
 
           <div className="grid gap-2">
@@ -258,17 +258,24 @@ export function BranchForm(props: Props) {
           {suggestion && (
             <div className="flex items-start gap-3 rounded-2xl border border-warning/40 bg-warning/10 p-3 text-sm animate-in fade-in slide-in-from-top-1">
               <MapPin className="mt-0.5 size-4 shrink-0 text-primary" />
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">Pin moved. The address there is:</p>
-                <p className="truncate text-muted-foreground">{suggestion.label}</p>
-              </div>
-              <div className="flex shrink-0 gap-1">
-                <Button type="button" size="xs" onClick={() => applyAddress(suggestion.address)}>
-                  Use it
-                </Button>
-                <Button type="button" size="xs" variant="ghost" onClick={() => setSuggestion(null)}>
-                  Keep mine
-                </Button>
+              <div className="grid min-w-0 flex-1 gap-2">
+                <div>
+                  <p className="font-medium">Pin moved. The address there is:</p>
+                  <p className="break-words text-muted-foreground">{suggestion.label}</p>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  <Button type="button" size="xs" onClick={() => applyAddress(suggestion.address)}>
+                    Use it
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => setSuggestion(null)}
+                  >
+                    Keep mine
+                  </Button>
+                </div>
               </div>
             </div>
           )}

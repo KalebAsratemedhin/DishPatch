@@ -47,7 +47,7 @@ export async function currentCharges(
       orderBy: { completedAt: 'asc' },
     }),
   ]);
-  return { plans, usage, ...invoiceLines({ plans, usage, start: periodStart, end: periodEnd }) };
+  return { plans, usage, ...invoiceLines({ plans, start: periodStart, end: periodEnd }) };
 }
 
 /** Closes months that have ended: an invoice for each, and waiting downgrades take over. */

@@ -13,7 +13,7 @@ Dishpatch is a SaaS delivery and order management platform for restaurants, from
 - **Menu and availability control:** menus, pricing, prep times and service hours, with item availability changes applied immediately.
 - **Analytics:** order volume, delivery times, peak hours, ratings and revenue.
 - **Multi-location:** one account for one kitchen or hundreds of branches, with role-based access.
-- **Transparent billing:** subscription tier plus per-delivery fees, itemized.
+- **Transparent billing:** restaurants pay a monthly plan; customers pay for delivery by distance, and the food's price goes to the restaurant's own Stripe account.
 
 ## Tech stack
 
@@ -309,11 +309,17 @@ Every backend service needs `INTERNAL_API_TOKEN` (the same value everywhere, inc
 | `DASHBOARD_URL`         | storefront                          | The dashboard's URL, for its link and live tracking links (read at runtime)                                            |
 | `STRIPE_SECRET_KEY`     | merchant-service                    | Charges restaurants' invoices (`sk_test_…` outside production). When empty, invoices are issued but nothing is charged |
 | `STRIPE_WEBHOOK_SECRET` | merchant-service                    | Checks that webhook calls come from Stripe                                                                             |
+| `STRIPE_SECRET_KEY`     | order-service                       | Same key as merchant-service: customers pay online. When empty, they pay the restaurant directly                       |
+| `STOREFRONT_URL`        | order-service                       | The storefront's URL, where customers come back after paying                                                           |
 | `CLOUDINARY_URL`        | merchant-service, logistics-service | Menu images; courier documents (private uploads). Uploads are off when unset                                           |
 
 For delivery reports on customer emails, set `BREVO_WEBHOOK_SECRET` on insights-service and add a transactional webhook in Brevo that points to `<gateway>/api/insights/public/webhooks/brevo/<that secret>`.
 
 Reports start from the events insights-service receives. To include orders from before it did, run `pnpm --filter @dishpatch/insights-service analytics:import` once with every service running (in the container: `node dist/import-history.js`), with `ORDER_SERVICE_URL`, `MERCHANT_SERVICE_URL` and `LOGISTICS_SERVICE_URL` set on insights-service. It is safe to repeat.
+
+Customers pay on the restaurant's own Stripe account (Stripe Connect, direct charges): the restaurant connects it under Billing, and Stripe passes only the delivery fee (`DELIVERY_FEE` in contracts) to the platform's account as an application fee. Enable Connect on the platform's Stripe account, and set the same `STRIPE_SECRET_KEY` on merchant-service (connecting) and order-service (charging). Restaurants that haven't connected are paid directly by their customers, without a delivery fee.
+
+Customers' order payments are confirmed by asking Stripe when they come back and every minute after that. To hear sooner, add a second webhook that points to `<gateway>/api/order/public/webhooks/stripe` for events on connected accounts, with `checkout.session.completed` and `checkout.session.expired`, and set its signing secret as `STRIPE_WEBHOOK_SECRET` on order-service.
 
 For billing, add a webhook in Stripe that points to `<gateway>/api/merchant/public/webhooks/stripe` with the events `checkout.session.completed`, `payment_intent.succeeded` and `payment_intent.payment_failed`, and set its signing secret as `STRIPE_WEBHOOK_SECRET`. Locally, `stripe listen --forward-to localhost:4000/api/merchant/public/webhooks/stripe` prints one.
 

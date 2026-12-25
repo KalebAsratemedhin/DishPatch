@@ -49,60 +49,84 @@ enum OrderStatus {
   failed
 }
 
+/// none: paid to the restaurant directly. pending and expired orders never reached it.
+enum PaymentStatus {
+  none
+  pending
+  paid
+  refunding
+  refunded
+  expired
+}
+
 enum Fulfillment {
   delivery
   pickup
 }
 
 model Order {
-  id              String      @id @default(uuid()) @db.Uuid
-  organizationId  String      @map("organization_id") @db.Uuid
-  branchId        String      @map("branch_id") @db.Uuid
+  id                   String        @id @default(uuid()) @db.Uuid
+  organizationId       String        @map("organization_id") @db.Uuid
+  branchId             String        @map("branch_id") @db.Uuid
   /// Per branch, counting up.
-  number          Int
+  number               Int
   /// web, app, phone or partner:<name>.
-  channel         String
-  status          OrderStatus
-  fulfillment     Fulfillment
-  customerName    String      @map("customer_name")
-  customerPhone   String?     @map("customer_phone")
-  customerEmail   String?     @map("customer_email")
+  channel              String
+  status               OrderStatus
+  fulfillment          Fulfillment
+  customerName         String        @map("customer_name")
+  customerPhone        String?       @map("customer_phone")
+  customerEmail        String?       @map("customer_email")
   /// The storefront customer account that placed it (null for guests and other channels).
-  customerId      String?     @map("customer_id") @db.Uuid
+  customerId           String?       @map("customer_id") @db.Uuid
   /// Names when placed, for the customer's order history.
-  restaurantName  String?     @map("restaurant_name")
-  branchName      String?     @map("branch_name")
+  restaurantName       String?       @map("restaurant_name")
+  branchName           String?       @map("branch_name")
   /// Delivery address with location and instructions (null for pickup).
-  deliveryAddress Json?       @map("delivery_address")
-  notes           String?
-  currency        String
-  subtotalMinor   Int         @map("subtotal_minor")
-  totalMinor      Int         @map("total_minor")
-  prepTimeMinutes Int         @map("prep_time_minutes")
-  menuVersion     Int         @map("menu_version")
-  acceptBy        DateTime?   @map("accept_by") @db.Timestamptz
-  acceptedAt      DateTime?   @map("accepted_at") @db.Timestamptz
-  readyAt         DateTime?   @map("ready_at") @db.Timestamptz
+  deliveryAddress      Json?         @map("delivery_address")
+  notes                String?
+  currency             String
+  subtotalMinor        Int           @map("subtotal_minor")
+  totalMinor           Int           @map("total_minor")
+  prepTimeMinutes      Int           @map("prep_time_minutes")
+  menuVersion          Int           @map("menu_version")
+  acceptBy             DateTime?     @map("accept_by") @db.Timestamptz
+  acceptedAt           DateTime?     @map("accepted_at") @db.Timestamptz
+  readyAt              DateTime?     @map("ready_at") @db.Timestamptz
   /// The partner's own order id.
-  externalRef     String?     @map("external_ref")
+  externalRef          String?       @map("external_ref")
   /// De-duplicates retried submissions (Idempotency-Key, or a partner's order id).
-  idempotencyKey  String?     @map("idempotency_key")
+  idempotencyKey       String?       @map("idempotency_key")
   /// Delivery orders, from logistics' delivery events (null until dispatch has the order).
-  deliveryStatus       String?   @map("delivery_status")
-  courierName          String?   @map("courier_name")
-  courierPhone         String?   @map("courier_phone")
-  courierVehicle       String?   @map("courier_vehicle")
-  pickupEtaAt          DateTime? @map("pickup_eta_at") @db.Timestamptz
-  dropoffEtaAt         DateTime? @map("dropoff_eta_at") @db.Timestamptz
-  deliveryUnassignable Boolean   @default(false) @map("delivery_unassignable")
+  deliveryStatus       String?       @map("delivery_status")
+  courierName          String?       @map("courier_name")
+  courierPhone         String?       @map("courier_phone")
+  courierVehicle       String?       @map("courier_vehicle")
+  pickupEtaAt          DateTime?     @map("pickup_eta_at") @db.Timestamptz
+  dropoffEtaAt         DateTime?     @map("dropoff_eta_at") @db.Timestamptz
+  deliveryUnassignable Boolean       @default(false) @map("delivery_unassignable")
   /// The customer's tracking link (logistics' token).
-  trackingToken        String?   @map("tracking_token")
+  trackingToken        String?       @map("tracking_token")
   /// The customer's review link; never shown to the restaurant (null: placed before those).
-  reviewToken          String?   @unique @map("review_token")
+  reviewToken          String?       @unique @map("review_token")
   /// Of the courier who brought it; only from the review link, never shown publicly.
-  courierRating        Int?      @map("courier_rating")
-  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+  courierRating        Int?          @map("courier_rating")
+  /// Online payment, on the payment provider's page.
+  paymentStatus        PaymentStatus @default(none) @map("payment_status")
+  /// Opens the storefront's payment page; only the customer gets it.
+  paymentToken         String?       @unique @map("payment_token")
+  paymentUrl           String?       @map("payment_url")
+  checkoutSessionId    String?       @map("checkout_session_id")
+  paymentIntentId      String?       @map("payment_intent_id")
+  /// The restaurant's Stripe account that takes the payment. Null: ours (the first orders).
+  paymentAccountId     String?       @map("payment_account_id")
+  /// Part of the total that goes to Dishpatch, by distance.
+  deliveryFeeMinor     Int           @default(0) @map("delivery_fee_minor")
+  /// When to ask the provider next (pending) or try the refund next (refunding).
+  paymentCheckAt       DateTime?     @map("payment_check_at") @db.Timestamptz
+  /// When the restaurant got it: for online payment, once paid.
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 
   items   OrderItem[]
   history OrderTransition[]
@@ -113,6 +137,7 @@ model Order {
   @@index([organizationId, createdAt(sort: Desc)])
   @@index([branchId, status])
   @@index([status, acceptBy])
+  @@index([paymentStatus, paymentCheckAt])
   @@index([customerId, createdAt(sort: Desc)])
   @@map("orders")
 }
@@ -199,8 +224,8 @@ model Review {
   order  Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
   dishes DishRating[]
 
-  @@index([organizationId, createdAt(sort: Desc)])
   @@unique([customerId, organizationId])
+  @@index([organizationId, createdAt(sort: Desc)])
   @@map("reviews")
 }
 

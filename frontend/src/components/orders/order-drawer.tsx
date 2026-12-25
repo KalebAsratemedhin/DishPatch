@@ -19,7 +19,14 @@ import { Sheet } from '@dishpatch/ui/components/sheet';
 import { Skeleton } from '@dishpatch/ui/components/skeleton';
 import { errorMessage } from '@dishpatch/ui/lib/api-error';
 import { formatDelta, formatMoney } from '@dishpatch/ui/lib/money';
-import { channelLabel, clockTime, statusLabel, STATUS_LABELS, STATUS_TONE } from '@/lib/orders';
+import {
+  channelLabel,
+  clockTime,
+  PAYMENT_LABELS,
+  statusLabel,
+  STATUS_LABELS,
+  STATUS_TONE,
+} from '@/lib/orders';
 import { cn } from '@dishpatch/ui/lib/utils';
 import { MessageList } from '@/components/notifications/message-list';
 import { useCustomerMessagesQuery } from '@/store/api/notifications-api';
@@ -109,8 +116,26 @@ function Details({ order }: { order: OrderDetail }) {
               </span>
             </li>
           ))}
+          {order.deliveryFeeMinor > 0 && (
+            <li className="flex justify-between gap-3 px-4 py-3">
+              <span>
+                Delivery
+                <span className="block text-muted-foreground">Goes to Dishpatch</span>
+              </span>
+              <span className="tabular-nums">
+                {formatMoney(order.deliveryFeeMinor, order.currency)}
+              </span>
+            </li>
+          )}
           <li className="flex justify-between px-4 py-3 font-semibold">
-            <span>Total</span>
+            <span className="flex items-center gap-2">
+              Total
+              {PAYMENT_LABELS[order.paymentStatus] && (
+                <Badge size="sm" variant={order.paymentStatus === 'paid' ? 'success' : 'neutral'}>
+                  {PAYMENT_LABELS[order.paymentStatus]}
+                </Badge>
+              )}
+            </span>
             <span className="tabular-nums">{formatMoney(order.totalMinor, order.currency)}</span>
           </li>
         </ul>

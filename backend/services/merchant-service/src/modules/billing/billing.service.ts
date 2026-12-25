@@ -19,12 +19,12 @@ import {
 } from '@dishpatch/contracts';
 import type { z } from 'zod';
 import { addToOutbox } from '../../infra/events.js';
+import { createAccounts } from './accounts.js';
 import { createCollection } from './collection.js';
 import type { BillingDeps } from './deps.js';
 import { createInvoicing, currentCharges } from './invoicing.js';
 import { toCard, toInvoiceDetail, toInvoiceSummary } from './mappers.js';
 import { renderInvoicePdf } from './pdf.js';
-import { distanceSurcharge, includedDeliveries } from './pricing.js';
 import {
   assertRoomFor,
   billingMeta,
@@ -42,6 +42,7 @@ export function createBilling(options: BillingDeps) {
   const { db, events, logger, payments, organizations, entitlementsCache, now } = deps;
   const invoicing = createInvoicing(deps);
   const collection = createCollection(deps);
+  const accounts = createAccounts(deps);
 
   let running: Promise<void> | null = null;
 
@@ -64,7 +65,7 @@ export function createBilling(options: BillingDeps) {
   async function overview(organizationId: string): Promise<BillingOverview> {
     return db.$transaction(async (tx) => {
       const s = await lockSubscription(tx, organizationId, now());
-      const { plans, usage, lines, totalMinor } = await currentCharges(tx, s);
+      const { usage, lines, totalMinor } = await currentCharges(tx, s);
       const overdue = await tx.invoice.aggregate({
         where: { organizationId, status: 'open', failures: { gt: 0 } },
         _sum: { totalMinor: true },
@@ -76,7 +77,6 @@ export function createBilling(options: BillingDeps) {
         periodStart: s.periodStart.toISOString(),
         periodEnd: s.periodEnd.toISOString(),
         deliveries: usage.length,
-        includedDeliveries: includedDeliveries(plans, s.periodStart, s.periodEnd),
         estimate: { lines, totalMinor },
         currency: BILLING_CURRENCY,
         card: toCard(s),
@@ -155,7 +155,7 @@ export function createBilling(options: BillingDeps) {
       };
     },
 
-    /** A courier completed a delivery: into the ledger, at the price of the plan held then. */
+    /** A courier completed a delivery: into the ledger. Its customer pays for it, not the plan. */
     async recordUsage(tx: Tx, p: z.output<typeof deliveryCompleted.payload>): Promise<void> {
       if (!(await organizations.contact(p.organizationId))) {
         logger.warn({ deliveryId: p.deliveryId }, 'Delivery of an unknown organization not billed');
@@ -172,8 +172,6 @@ export function createBilling(options: BillingDeps) {
           where: { organizationId: p.organizationId },
           orderBy: { startsAt: 'asc' },
         }));
-      const distance = distanceSurcharge(p.distanceKm);
-      const zoneSurchargeMinor = p.zoneSurchargeMinor ?? 0;
       const { count } = await tx.usageRecord.createMany({
         data: {
           deliveryId: p.deliveryId,
@@ -183,11 +181,11 @@ export function createBilling(options: BillingDeps) {
           completedAt,
           distanceKm: p.distanceKm,
           plan: terms.plan,
-          feeMinor: terms.deliveryFeeMinor,
-          extraKm: distance.extraKm,
-          distanceSurchargeMinor: distance.minor,
+          feeMinor: 0,
+          extraKm: 0,
+          distanceSurchargeMinor: 0,
           zoneName: p.zoneName ?? null,
-          zoneSurchargeMinor,
+          zoneSurchargeMinor: 0,
         },
         skipDuplicates: true,
       });
@@ -201,14 +199,17 @@ export function createBilling(options: BillingDeps) {
             deliveryId: p.deliveryId,
             orderId: p.orderId,
             completedAt: completedAt.toISOString(),
-            feeMinor: terms.deliveryFeeMinor,
-            surchargeMinor: distance.minor + zoneSurchargeMinor,
+            feeMinor: 0,
+            surchargeMinor: 0,
             currency: BILLING_CURRENCY,
           },
           billingMeta(p.organizationId),
         ),
       ]);
     },
+
+    /** Where customers' online payments to an organization go; null: it can't take them. */
+    paymentAccountOf: accounts.accountOf,
 
     onWebhook: (body: Buffer, signature: string) => collection.onNotice(body, signature),
 
@@ -266,6 +267,9 @@ export function createBilling(options: BillingDeps) {
       await entitlementsCache.forget(organizationId);
       return overview(organizationId);
     },
+
+    account: (tenant: Tenant) => accounts.status(tenant.organization.id),
+    connectAccount: (tenant: Tenant) => accounts.connectPage(tenant.organization.id),
 
     saveCardPage: (tenant: Tenant) => collection.saveCardPage(tenant.organization.id),
 

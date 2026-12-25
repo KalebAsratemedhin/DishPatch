@@ -3,6 +3,7 @@ import type {
   CheckoutLink,
   InvoiceDetail,
   InvoiceSummary,
+  PayoutAccount,
   PlanId,
 } from '@dishpatch/contracts';
 import { HEADERS } from '@dishpatch/contracts';
@@ -44,6 +45,14 @@ export const billingApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ['Billing'],
     }),
+    /** The restaurant's own Stripe account, for customers' payments. */
+    payoutAccount: build.query<PayoutAccount, string>({
+      query: (organizationId) => ({ url: `${B}/account`, headers: scoped(organizationId) }),
+      providesTags: ['Billing'],
+    }),
+    connectAccount: build.mutation<CheckoutLink, void>({
+      query: () => ({ url: `${B}/account/connect`, method: 'POST' }),
+    }),
     invoices: build.query<InvoiceSummary[], string>({
       query: (organizationId) => ({ url: `${B}/invoices`, headers: scoped(organizationId) }),
       providesTags: ['Billing'],
@@ -71,6 +80,8 @@ export const {
   useRemoveCardMutation,
   useConfirmCheckoutMutation,
   useInvoicesQuery,
+  usePayoutAccountQuery,
+  useConnectAccountMutation,
   useInvoiceQuery,
   useInvoicePdfMutation,
 } = billingApi;

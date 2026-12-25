@@ -13,7 +13,11 @@ export function mountAnalyticsExport(app: Express, db: Db) {
   app.get('/internal/analytics/orders', async (req, res) => {
     const { after, limit } = parseQuery(analyticsPageQuery, req.query);
     const rows = await db.order.findMany({
-      where: after ? { id: { gt: after } } : {},
+      where: {
+        ...(after ? { id: { gt: after } } : {}),
+        // Never paid: the restaurant never had these.
+        paymentStatus: { notIn: ['pending', 'expired'] },
+      },
       orderBy: { id: 'asc' },
       take: limit,
       include: {
@@ -35,7 +39,8 @@ export function mountAnalyticsExport(app: Express, db: Db) {
           fulfillment: o.fulfillment,
           status: o.status,
           currency: o.currency,
-          totalMinor: o.totalMinor,
+          // The restaurant's sales: the delivery fee isn't theirs.
+          totalMinor: o.subtotalMinor,
           createdAt: o.createdAt.toISOString(),
           acceptedAt: o.acceptedAt?.toISOString() ?? null,
           promisedReadyAt: o.acceptedAt

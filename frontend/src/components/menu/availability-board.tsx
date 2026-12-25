@@ -121,7 +121,7 @@ export function AvailabilityBoard({
   }
 
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative w-full sm:w-64">
           <Search
@@ -182,7 +182,7 @@ export function AvailabilityBoard({
         </p>
       ) : (
         sections.map(({ category: c, items }) => (
-          <section key={c.id} className="grid gap-3">
+          <section key={c.id} className="grid grid-cols-1 gap-3">
             <h3 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
               {c.name}
             </h3>

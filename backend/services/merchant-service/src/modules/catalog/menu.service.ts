@@ -30,7 +30,9 @@ export function createMenuService({
       // Redis failures count as misses (cacheAside), so this falls back to the database.
       const menu = await menuCache.read(branchId, () => fresh(branchId));
       if (!menu) throw new NotFoundError('Branch not found');
-      return presentMenu(menu, now());
+      // Read fresh: another branch's change doesn't drop this one's cached menu.
+      const all = await branches.ofListed(menu.branch.organizationId);
+      return presentMenu(menu, now(), all.length > 0 ? all : [menu.branch]);
     },
 
     /**

@@ -12,6 +12,7 @@ import {
 } from '@dishpatch/common';
 import {
   customerOrdersQuery,
+  deliveryQuoteBody,
   listOrdersQuery,
   orderBody,
   orderSettingsBody,
@@ -166,8 +167,16 @@ function visibleFilter(tenant: Tenant, branchId?: string) {
 /** The public ordering API for the merchant's own website or app: no sign-in. */
 export function publicOrdersRoutes(orders: OrdersService) {
   const router = Router();
+  router.get('/branches/:id/payment-options', async (req, res) => {
+    res.json(await orders.paymentOptions(branchId(req.params.id)));
+  });
+  router.post('/branches/:id/delivery-quote', validateBody(deliveryQuoteBody), async (req, res) => {
+    res.json(await orders.deliveryQuote(branchId(req.params.id), req.body));
+  });
   router.post('/branches/:id/orders', validateBody(publicOrderBody), async (req, res) => {
-    const { channel, ...input } = req.body as z.output<typeof publicOrderBody>;
+    const { channel, payOnline, deliveryFeeMinor, ...input } = req.body as z.output<
+      typeof publicOrderBody
+    >;
     // Signed-in storefront customers get the order in their history; guests don't need an account.
     const customer = optionalCustomer(req);
     sendPlacement(
@@ -180,6 +189,8 @@ export function publicOrdersRoutes(orders: OrdersService) {
           actor: CUSTOMER(input.customer.name, customer?.customerId ?? null),
           idempotencyKey: idempotencyKey(req),
           customerId: customer?.customerId ?? null,
+          payOnline,
+          deliveryFeeMinor,
         },
       ),
     );

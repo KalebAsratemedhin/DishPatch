@@ -22,6 +22,7 @@ import {
 } from '@/store/api/billing-api';
 import { InvoiceLines } from './invoice-lines';
 import { Invoices } from './invoices';
+import { PayoutAccountSection } from './payout-account';
 import { PlanPicker } from './plan-picker';
 
 /** The plan, what this month adds up to, the card on file and past invoices. */
@@ -35,10 +36,11 @@ export function BillingPage() {
     <RoleGate allow={['org_owner']}>
       <PageHeader
         title="Billing"
-        description="Your plan, this month’s deliveries and your invoices."
+        description="Your customers’ payments, your plan and your invoices."
       />
       {billing.data && !returning ? (
         <div className="grid max-w-5xl gap-10">
+          <PayoutAccountSection organizationId={org.id} />
           <CurrentMonth billing={billing.data} />
           <PlanPicker billing={billing.data} />
           <PaymentMethod billing={billing.data} />
@@ -77,8 +79,7 @@ function useCheckoutReturn(owner: boolean): boolean {
 }
 
 function CurrentMonth({ billing }: { billing: BillingOverview }) {
-  const { deliveries, includedDeliveries, estimate, currency } = billing;
-  const used = Math.min(deliveries, includedDeliveries);
+  const { deliveries, estimate, currency } = billing;
   return (
     <FormSection
       title={billingMonth(billing.periodStart)}
@@ -94,26 +95,9 @@ function CurrentMonth({ billing }: { billing: BillingOverview }) {
         <div>
           <p className="text-sm text-muted-foreground">Deliveries</p>
           <p className="mt-1 text-3xl font-semibold tabular-nums">{deliveries}</p>
-          {includedDeliveries > 0 && (
-            <>
-              <div
-                className="mt-2 h-2 overflow-hidden rounded-full bg-muted"
-                role="progressbar"
-                aria-label="Included deliveries used"
-                aria-valuenow={used}
-                aria-valuemin={0}
-                aria-valuemax={includedDeliveries}
-              >
-                <div
-                  className="h-full rounded-full bg-primary"
-                  style={{ width: `${(used / includedDeliveries) * 100}%` }}
-                />
-              </div>
-              <p className="mt-1.5 text-sm text-muted-foreground">
-                {used} of {includedDeliveries} included deliveries used
-              </p>
-            </>
-          )}
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Customers pay for these, so they aren’t on your invoice.
+          </p>
         </div>
       </div>
       {estimate.lines.length > 0 && <InvoiceLines lines={estimate.lines} currency={currency} />}

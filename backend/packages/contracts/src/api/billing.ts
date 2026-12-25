@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 /**
- * Billing (merchant-service → billing): plans, usage, invoices and payments. Money is in the
+ * Billing (merchant-service → billing): plans, invoices and payments. Invoices are for the plan
+ * only: customers pay for deliveries (see DELIVERY_FEE). Money is in the
  * minor unit of BILLING_CURRENCY; months are calendar months in UTC, invoiced when they end.
  */
 
@@ -16,10 +17,6 @@ export interface Plan {
   summary: string;
   /** Per calendar month. */
   priceMinor: number;
-  /** Deliveries a month covered by the price. */
-  includedDeliveries: number;
-  /** Each delivery beyond those. */
-  deliveryFeeMinor: number;
   /** Null: no limit. */
   branchLimit: number | null;
   menuItemLimit: number | null;
@@ -32,10 +29,8 @@ export const PLANS: Record<PlanId, Plan> = {
   starter: {
     id: 'starter',
     name: 'Starter',
-    summary: 'No monthly fee: pay only for what you deliver.',
+    summary: 'No monthly fee: everything a small restaurant needs to start.',
     priceMinor: 0,
-    includedDeliveries: 0,
-    deliveryFeeMinor: 599,
     branchLimit: 2,
     menuItemLimit: 100,
     analytics: 'basic',
@@ -46,8 +41,6 @@ export const PLANS: Record<PlanId, Plan> = {
     name: 'Growth',
     summary: 'For busy restaurants with a steady flow of deliveries.',
     priceMinor: 9900,
-    includedDeliveries: 25,
-    deliveryFeeMinor: 449,
     branchLimit: 5,
     menuItemLimit: 500,
     analytics: 'advanced',
@@ -58,8 +51,6 @@ export const PLANS: Record<PlanId, Plan> = {
     name: 'Scale',
     summary: 'For groups with many branches and high volume.',
     priceMinor: 29900,
-    includedDeliveries: 100,
-    deliveryFeeMinor: 349,
     branchLimit: null,
     menuItemLimit: null,
     analytics: 'advanced',
@@ -69,9 +60,6 @@ export const PLANS: Record<PlanId, Plan> = {
 
 export const isUpgrade = (from: PlanId, to: PlanId) =>
   PLAN_IDS.indexOf(to) > PLAN_IDS.indexOf(from);
-
-/** Long trips cost extra: per started kilometre beyond the free distance. */
-export const DISTANCE_SURCHARGE = { freeKm: 5, perKmMinor: 75 } as const;
 
 /**
  * `past_due`: a payment failed and is being retried. `unpaid`: every retry failed; the plan's
@@ -106,6 +94,24 @@ export interface CheckoutLink {
   url: string;
 }
 
+/**
+ * The restaurant's own Stripe account, where its customers' payments go. `off`: this server has no
+ * Stripe. `incomplete`: Stripe still needs details. `review`: Stripe is checking them.
+ */
+export interface PayoutAccount {
+  status: 'off' | 'none' | 'incomplete' | 'review' | 'ready';
+  /** Stripe's id for it (acct_…), once there is one. */
+  accountId: string | null;
+  /** What Stripe is still asking for, in its own terms (e.g. "individual.id_number"). */
+  needs: string[];
+  /** Why Stripe refused something that was sent. */
+  problems: string[];
+  /** Whether Stripe pays the balance out to their bank. */
+  payoutsReady: boolean;
+  /** Their own Stripe dashboard. */
+  dashboardUrl: string | null;
+}
+
 export interface PaymentCard {
   /** As Stripe names it, e.g. "visa". */
   brand: string;
@@ -114,6 +120,7 @@ export interface PaymentCard {
   expYear: number;
 }
 
+/** Only `subscription` on new invoices; the others are on old ones. */
 export const INVOICE_LINE_KINDS = [
   'subscription',
   'included_deliveries',
@@ -138,9 +145,8 @@ export interface BillingOverview {
   status: SubscriptionStatus;
   periodStart: string;
   periodEnd: string;
-  /** Not invoiced yet. */
+  /** Completed this period. */
   deliveries: number;
-  includedDeliveries: number;
   /** The next invoice if nothing more happened this period. */
   estimate: { lines: InvoiceLine[]; totalMinor: number };
   currency: string;

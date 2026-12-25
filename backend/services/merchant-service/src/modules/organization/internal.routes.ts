@@ -1,11 +1,14 @@
 import { idParam, NotFoundError } from '@dishpatch/common';
 import type { BranchLookup } from '@dishpatch/contracts';
 import { Router } from 'express';
-import type { BranchDirectory } from './directory.js';
-import type { MembersService } from './team/members.service.js';
+import type { OrganizationServices } from './index.js';
 
 /** Called by the gateway (it never forwards /internal from outside). */
-export function internalRoutes(members: MembersService, branches: BranchDirectory) {
+export function internalRoutes({
+  members,
+  directory: branches,
+  paymentAccountOf,
+}: Pick<OrganizationServices, 'members' | 'directory' | 'paymentAccountOf'>) {
   const router = Router();
 
   /** Scopes a request to an organization: the caller's role there. */
@@ -31,6 +34,7 @@ export function internalRoutes(members: MembersService, branches: BranchDirector
       active: branch.active,
       location: branch.location,
       deliveryRadiusKm: branch.deliveryRadiusKm,
+      stripeAccountId: await paymentAccountOf(branch.organizationId),
       address: { ...branch.address, line2: null },
       phone: branch.phone,
     };

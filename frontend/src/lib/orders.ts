@@ -1,4 +1,4 @@
-import type { Order, OrderStatus } from '@dishpatch/contracts';
+import type { Order, OrderStatus, PaymentStatus } from '@dishpatch/contracts';
 
 export const STATUS_LABELS: Record<OrderStatus, string> = {
   received: 'New',
@@ -78,3 +78,13 @@ export function playChime(context: AudioContext) {
     oscillator.stop(start + offset + 0.55);
   }
 }
+
+/** What the restaurant should know about online payment; null: the customer pays them directly. */
+export const PAYMENT_LABELS: Record<PaymentStatus, string | null> = {
+  none: null,
+  pending: 'Not paid yet',
+  paid: 'Paid online',
+  refunding: 'Refunding',
+  refunded: 'Refunded',
+  expired: 'Never paid',
+};

@@ -12,18 +12,26 @@ import {
   ACTIVE_DELIVERY_STATUSES,
   ACTIVE_ORDER_STATUSES,
   canTransition,
+  deliveryFeeFor,
+  roadKmFor,
   ORDER_STATUSES,
   type BranchLookup,
   type CustomerOrder,
   type CustomerOrderPage,
   type customerOrdersQuery,
   type DeliveryAddress,
+  type DeliveryQuote,
+  type deliveryQuoteBody,
+  type GeoPoint,
+  type Address,
+  type PaymentOptions,
   type EventEnvelope,
   type listOrdersQuery,
   type Order,
   type OrderDetail,
   type orderBody,
   type OrderPage,
+  type OrderPayment,
   type OrderSettings,
   type orderSettingsBody,
   type OrderStatus,
@@ -49,12 +57,27 @@ export interface Intake {
   idempotencyKey?: string | null;
   /** The signed-in storefront customer placing it, if any. */
   customerId?: string | null;
+  /** The customer pays by card before the restaurant gets it. */
+  payOnline?: boolean;
+  /** The delivery fee they agreed to. */
+  deliveryFeeMinor?: number | null;
 }
 
 export const DEFAULT_SETTINGS = { autoAccept: false, acceptTimeoutMinutes: 5 };
 
 const MINUTE = 60_000;
 const include = { items: true } as const;
+
+/** Unpaid orders lapse after this (Stripe's pages stay open for at least 30 minutes). */
+const PAYMENT_WINDOW_MS = 35 * MINUTE;
+/** How long an order may go without a payment page (Stripe couldn't be reached) before it lapses. */
+const PAGE_WINDOW_MS = 10 * MINUTE;
+/** Pending payments and refunds are looked at this often, in case a webhook got lost. */
+const PAYMENT_CHECK_MS = MINUTE;
+/** Orders the restaurant has: paid, or with nothing to pay online. */
+const REACHED_RESTAURANT = {
+  paymentStatus: { notIn: ['pending', 'expired'] },
+} satisfies Prisma.OrderWhereInput;
 
 export class OrderInvalidError extends AppError {
   constructor(message: string, details?: unknown, code = 'ORDER_INVALID') {
@@ -68,12 +91,13 @@ export interface Placement {
   replayed: boolean;
 }
 
-const placed = (order: Order): Placement['order'] => ({
+const placed = (order: Order, paymentUrl: string | null = null): Placement['order'] => ({
   id: order.id,
   number: order.number,
   status: order.status,
   totalMinor: order.totalMinor,
   currency: order.currency,
+  paymentUrl,
   detail: order,
 });
 
@@ -93,6 +117,8 @@ export function createOrdersService({
   merchant,
   live,
   logger,
+  payments,
+  storefrontUrl,
   now = () => new Date(),
 }: OrdersDeps) {
   /** After a commit: wake the relay and push the change to open boards (best effort). */
@@ -121,7 +147,7 @@ export function createOrdersService({
 
   async function loadOrder(tenant: Tenant, id: string) {
     const order = await db.order.findFirst({
-      where: { id, organizationId: tenant.organization.id },
+      where: { id, organizationId: tenant.organization.id, ...REACHED_RESTAURANT },
       include,
     });
     if (!order) throw new NotFoundError('Order not found');
@@ -131,14 +157,17 @@ export function createOrdersService({
     return order;
   }
 
-  /** Locates a delivery address and checks the branch delivers there. */
-  async function deliveryAddressFor(
-    input: OrderInput,
+  /** The restaurant's Stripe account, if customers can pay it online. */
+  const accountFor = (branch: BranchLookup) =>
+    payments.enabled ? (branch.stripeAccountId ?? null) : null;
+
+  /** Finds where to deliver and checks the branch delivers there. */
+  async function locate(
     branch: BranchLookup,
-  ): Promise<DeliveryAddress | null> {
-    if (input.fulfillment === 'pickup' || !input.deliveryAddress) return null;
-    const { location: given, instructions, ...address } = input.deliveryAddress;
-    const location = given ?? (await merchant.geocode(address));
+    given: GeoPoint | undefined,
+    address: Address | undefined,
+  ): Promise<{ location: GeoPoint; distanceKm: number }> {
+    const location = given ?? (address ? await merchant.geocode(address) : null);
     if (!location) {
       throw new OrderInvalidError(
         'We could not find the delivery address on the map. Check it, or send its coordinates.',
@@ -154,14 +183,27 @@ export function createOrdersService({
         'OUT_OF_DELIVERY_AREA',
       );
     }
+    return { location, distanceKm: distance };
+  }
+
+  async function deliveryFor(
+    input: OrderInput,
+    branch: BranchLookup,
+  ): Promise<{ address: DeliveryAddress; distanceKm: number } | null> {
+    if (input.fulfillment === 'pickup' || !input.deliveryAddress) return null;
+    const { location: given, instructions, ...address } = input.deliveryAddress;
+    const found = await locate(branch, given, address);
     return {
-      line1: address.line1,
-      line2: address.line2,
-      city: address.city,
-      postalCode: address.postalCode,
-      country: address.country,
-      location,
-      instructions,
+      address: {
+        line1: address.line1,
+        line2: address.line2,
+        city: address.city,
+        postalCode: address.postalCode,
+        country: address.country,
+        location: found.location,
+        instructions,
+      },
+      distanceKm: found.distanceKm,
     };
   }
 
@@ -184,6 +226,11 @@ export function createOrdersService({
       data.readyAt = at;
     } else if (to === 'rejected' || to === 'cancelled') {
       data.acceptBy = null;
+      if (order.paymentStatus === 'paid') {
+        // The payment sweep gives the money back.
+        data.paymentStatus = 'refunding';
+        data.paymentCheckAt = at;
+      }
     }
     // Conditional on the current status: two people tapping at once can't both win.
     const { count } = await tx.order.updateMany({
@@ -241,7 +288,243 @@ export function createOrdersService({
     }
   }
 
+  /** The restaurant gets a new order: tells everyone, and accepts it if the branch does so. */
+  async function deliverToRestaurant(
+    tx: Tx,
+    order: OrderWithItems,
+    autoAccept: boolean,
+  ): Promise<Order> {
+    let result = toOrder(order);
+    const emitted = [createdEvent(result, order.reviewToken!)];
+    if (autoAccept) {
+      const accepted = await applyTransition(
+        tx,
+        order,
+        'accepted',
+        SYSTEM,
+        'Accepted automatically',
+      );
+      result = accepted.order;
+      emitted.push(...accepted.events);
+    }
+    await addToOutbox(tx, emitted);
+    return result;
+  }
+
+  /** The page to pay an order on (the same one every time). */
+  async function paymentPage(order: OrderWithItems): Promise<string> {
+    if (order.paymentUrl) return order.paymentUrl;
+    const back = `${storefrontUrl}/pay/${order.paymentToken}`;
+    try {
+      const page = await payments.createCheckout({
+        orderId: order.id,
+        lines: [
+          ...order.items.map((item) => ({
+            name: item.name,
+            quantity: item.quantity,
+            unitPriceMinor: item.unitPriceMinor,
+          })),
+          ...(order.deliveryFeeMinor > 0
+            ? [{ name: 'Delivery', quantity: 1, unitPriceMinor: order.deliveryFeeMinor }]
+            : []),
+        ],
+        accountId: order.paymentAccountId,
+        platformFeeMinor: order.deliveryFeeMinor,
+        currency: order.currency,
+        label: `${order.restaurantName ?? 'Restaurant'} order #${order.number}`,
+        email: order.customerEmail,
+        paidUrl: back,
+        cancelUrl: `${back}?cancelled=1`,
+        expiresAt: new Date(order.createdAt.getTime() + PAYMENT_WINDOW_MS),
+      });
+      await db.order.update({
+        where: { id: order.id },
+        data: { checkoutSessionId: page.id, paymentUrl: page.url },
+      });
+      return page.url;
+    } catch (err) {
+      logger.warn({ err, orderId: order.id }, 'Could not open a payment page');
+      throw new AppError(
+        503,
+        'PAYMENT_UNAVAILABLE',
+        'We couldn’t open the payment page. You haven’t been charged. Try again.',
+      );
+    }
+  }
+
+  /** An earlier submission of the same order. */
+  async function replay(order: OrderWithItems): Promise<Placement> {
+    if (order.paymentStatus === 'expired') {
+      throw new AppError(409, 'PAYMENT_EXPIRED', 'This order wasn’t paid in time. Order again.');
+    }
+    const paymentUrl = order.paymentStatus === 'pending' ? await paymentPage(order) : null;
+    return { order: placed(toOrder(order), paymentUrl), replayed: true };
+  }
+
+  /** Paid: from now on it is an order like any other. Repeats change nothing. */
+  async function markPaid(id: string, intentId: string | null): Promise<void> {
+    const found = await db.order.findUniqueOrThrow({ where: { id } });
+    const settings = await settingsOf(found.branchId);
+    const at = now();
+    const result = await db.$transaction(async (tx) => {
+      const { count } = await tx.order.updateMany({
+        where: { id, paymentStatus: 'pending' },
+        data: {
+          paymentStatus: 'paid',
+          paymentIntentId: intentId,
+          paymentCheckAt: null,
+          paymentUrl: null,
+          createdAt: at,
+          acceptBy: new Date(at.getTime() + settings.acceptTimeoutMinutes * MINUTE),
+        },
+      });
+      if (count === 0) return null;
+      await tx.orderTransition.updateMany({
+        where: { orderId: id, fromStatus: null },
+        data: { createdAt: at },
+      });
+      const order = await tx.order.findUniqueOrThrow({ where: { id }, include });
+      return deliverToRestaurant(tx, order, settings.autoAccept);
+    });
+    if (result) await announce(result);
+  }
+
+  /** Nobody paid: the order ends without the restaurant ever seeing it. */
+  async function lapse(id: string): Promise<void> {
+    const at = now();
+    await db.$transaction(async (tx) => {
+      const { count } = await tx.order.updateMany({
+        where: { id, paymentStatus: 'pending' },
+        data: {
+          paymentStatus: 'expired',
+          status: 'cancelled',
+          paymentCheckAt: null,
+          paymentUrl: null,
+        },
+      });
+      if (count === 0) return;
+      await tx.orderTransition.create({
+        data: {
+          orderId: id,
+          fromStatus: 'received',
+          toStatus: 'cancelled',
+          note: 'Not paid in time',
+          actorKind: SYSTEM.kind,
+          actorId: SYSTEM.id,
+          actorName: SYSTEM.name,
+          createdAt: at,
+        },
+      });
+    });
+  }
+
+  /** Asks the provider what became of a pending payment, and acts on it. */
+  async function checkPayment(id: string): Promise<void> {
+    const order = await db.order.findUnique({ where: { id } });
+    if (order?.paymentStatus !== 'pending') return;
+    if (!order.checkoutSessionId) {
+      if (now().getTime() - order.createdAt.getTime() > PAGE_WINDOW_MS) await lapse(id);
+      return;
+    }
+    const checkout = await payments.checkout(order.checkoutSessionId, order.paymentAccountId);
+    if (checkout.paid) await markPaid(id, checkout.intentId);
+    else if (checkout.state === 'expired') await lapse(id);
+  }
+
+  async function refund(id: string): Promise<void> {
+    const order = await db.order.findUnique({ where: { id } });
+    if (order?.paymentStatus !== 'refunding') return;
+    if (!order.paymentIntentId) throw new Error('Paid order without a payment to refund');
+    await payments.refund({
+      orderId: id,
+      intentId: order.paymentIntentId,
+      accountId: order.paymentAccountId,
+      platformFeeMinor: order.deliveryFeeMinor,
+    });
+    await db.order.updateMany({
+      where: { id, paymentStatus: 'refunding' },
+      data: { paymentStatus: 'refunded', paymentCheckAt: null },
+    });
+    await announce(toOrder(await db.order.findUniqueOrThrow({ where: { id }, include })));
+  }
+
   return {
+    checkPayment,
+
+    async paymentOptions(branchId: string): Promise<PaymentOptions> {
+      const branch = await merchant.branch(branchId);
+      if (!branch) throw new NotFoundError('Branch not found');
+      return { online: accountFor(branch) !== null };
+    },
+
+    /** What delivery there costs a customer paying online. */
+    async deliveryQuote(
+      branchId: string,
+      to: z.output<typeof deliveryQuoteBody>,
+    ): Promise<DeliveryQuote> {
+      const branch = await merchant.branch(branchId);
+      if (!branch) throw new NotFoundError('Branch not found');
+      const { distanceKm } = await locate(branch, to.location, to.address);
+      return {
+        distanceKm: Number(roadKmFor(distanceKm).toFixed(2)),
+        feeMinor: deliveryFeeFor(distanceKm),
+      };
+    },
+
+    /** What the customer sees when they come back from the payment page. */
+    async payment(token: string): Promise<OrderPayment> {
+      const find = () => db.order.findUnique({ where: { paymentToken: token } });
+      let order = await find();
+      if (!order) throw new NotFoundError('This payment link doesn’t work');
+      if (order.paymentStatus === 'pending') {
+        // The webhook may not have arrived yet (or isn't set up).
+        await checkPayment(order.id).catch((err: unknown) =>
+          logger.warn({ err, orderId: order!.id }, 'Could not check a payment'),
+        );
+        order = (await find())!;
+      }
+      return {
+        orderId: order.id,
+        orderNumber: order.number,
+        orderStatus: order.status,
+        branchId: order.branchId,
+        restaurantName: order.restaurantName,
+        totalMinor: order.totalMinor,
+        currency: order.currency,
+        status: order.paymentStatus,
+        paymentUrl: order.paymentStatus === 'pending' ? order.paymentUrl : null,
+      };
+    },
+
+    /**
+     * Settles pending payments nobody reported, lapses unpaid orders and makes refunds. Safe to run
+     * on every instance: each order is claimed for a while first.
+     */
+    async sweepPayments(): Promise<void> {
+      if (!payments.enabled) return;
+      const at = now();
+      const due = await db.order.findMany({
+        where: {
+          paymentStatus: { in: ['pending', 'refunding'] },
+          paymentCheckAt: { lte: at },
+        },
+        select: { id: true, paymentStatus: true, paymentCheckAt: true },
+        orderBy: { paymentCheckAt: 'asc' },
+        take: 50,
+      });
+      for (const { id, paymentStatus, paymentCheckAt } of due) {
+        const { count } = await db.order.updateMany({
+          where: { id, paymentStatus, paymentCheckAt },
+          data: { paymentCheckAt: new Date(at.getTime() + PAYMENT_CHECK_MS) },
+        });
+        if (count === 0) continue;
+        await (paymentStatus === 'refunding' ? refund(id) : checkPayment(id)).catch(
+          (err: unknown) =>
+            logger.warn({ err, orderId: id, paymentStatus }, 'Payment not settled; trying again'),
+        );
+      }
+    },
+
     /** After a commit made elsewhere (event consumers): wake the relay, push to boards. */
     announce,
 
@@ -291,10 +574,19 @@ export function createOrdersService({
           where: { organizationId_idempotencyKey: { organizationId, idempotencyKey: key } },
           include,
         });
-        if (existing) return { order: placed(toOrder(existing)), replayed: true };
+        if (existing) return replay(existing);
       }
 
-      const address = await deliveryAddressFor(input, branch);
+      const accountId = accountFor(branch);
+      if (intake.payOnline && !accountId) {
+        throw new AppError(
+          409,
+          'PAYMENT_UNAVAILABLE',
+          'This restaurant doesn’t take online payments right now',
+        );
+      }
+      const delivery = await deliveryFor(input, branch);
+      const address = delivery?.address ?? null;
       const cart = await merchant.validateCart({
         branchId: branch.id,
         items: input.items.map(({ itemId, quantity, optionIds }) => ({
@@ -311,100 +603,117 @@ export function createOrdersService({
 
       const settings = await settingsOf(branch.id);
       const at = now();
-      const reviewToken = randomBytes(24).toString('base64url');
-      const created = await db
-        .$transaction(async (tx) => {
-          const counter = await tx.orderCounter.upsert({
-            where: { branchId: branch.id },
-            create: { branchId: branch.id, last: 1 },
-            update: { last: { increment: 1 } },
-          });
-          const order = await tx.order.create({
-            data: {
-              organizationId,
-              branchId: branch.id,
-              number: counter.last,
-              channel: intake.channel,
-              status: 'received',
-              fulfillment: input.fulfillment,
-              customerName: input.customer.name,
-              customerPhone: input.customer.phone,
-              customerEmail: input.customer.email,
-              customerId: intake.customerId ?? null,
-              restaurantName: branch.organizationName,
-              branchName: branch.name,
-              deliveryAddress: address
-                ? (address as unknown as Prisma.InputJsonValue)
-                : Prisma.DbNull,
-              notes: input.notes,
-              currency: cart.currency,
-              subtotalMinor: cart.subtotalMinor,
-              totalMinor: cart.subtotalMinor,
-              prepTimeMinutes: Math.max(cart.prepTimeMinutes, 1),
-              menuVersion: cart.menuVersion,
-              acceptBy: new Date(at.getTime() + settings.acceptTimeoutMinutes * MINUTE),
-              externalRef: input.externalRef ?? null,
-              idempotencyKey: key,
-              reviewToken,
-              createdAt: at,
-              items: {
-                create: cart.lines.map((line, position) => ({
-                  position,
-                  itemId: line.itemId,
-                  name: line.name,
-                  quantity: line.quantity,
-                  unitPriceMinor: line.unitPriceMinor,
-                  lineTotalMinor: line.lineTotalMinor,
-                  options: line.options as unknown as Prisma.InputJsonValue,
-                  notes: input.items[position]?.notes ?? null,
-                })),
-              },
-              history: {
-                create: {
-                  toStatus: 'received',
-                  note: `Placed via ${intake.channel}`,
-                  actorKind: intake.actor.kind,
-                  actorId: intake.actor.id,
-                  actorName: intake.actor.name,
-                  createdAt: at,
+      const secret = () => randomBytes(24).toString('base64url');
+      // Free orders have nothing to pay.
+      const payFirst = Boolean(intake.payOnline) && cart.subtotalMinor > 0;
+      const deliveryFeeMinor = payFirst && delivery ? deliveryFeeFor(delivery.distanceKm) : 0;
+      if (
+        payFirst &&
+        typeof intake.deliveryFeeMinor === 'number' &&
+        intake.deliveryFeeMinor !== deliveryFeeMinor
+      ) {
+        throw new AppError(
+          409,
+          'DELIVERY_FEE_CHANGED',
+          'The delivery fee has changed. Check the new total and try again.',
+        );
+      }
+      const created: { order: Order } | { unpaid: OrderWithItems } | { winner: OrderWithItems } =
+        await db
+          .$transaction(async (tx) => {
+            const counter = await tx.orderCounter.upsert({
+              where: { branchId: branch.id },
+              create: { branchId: branch.id, last: 1 },
+              update: { last: { increment: 1 } },
+            });
+            const order = await tx.order.create({
+              data: {
+                organizationId,
+                branchId: branch.id,
+                number: counter.last,
+                channel: intake.channel,
+                status: 'received',
+                fulfillment: input.fulfillment,
+                customerName: input.customer.name,
+                customerPhone: input.customer.phone,
+                customerEmail: input.customer.email,
+                customerId: intake.customerId ?? null,
+                restaurantName: branch.organizationName,
+                branchName: branch.name,
+                deliveryAddress: address
+                  ? (address as unknown as Prisma.InputJsonValue)
+                  : Prisma.DbNull,
+                notes: input.notes,
+                currency: cart.currency,
+                subtotalMinor: cart.subtotalMinor,
+                deliveryFeeMinor,
+                totalMinor: cart.subtotalMinor + deliveryFeeMinor,
+                prepTimeMinutes: Math.max(cart.prepTimeMinutes, 1),
+                menuVersion: cart.menuVersion,
+                ...(payFirst
+                  ? {
+                      paymentStatus: 'pending' as const,
+                      paymentToken: secret(),
+                      paymentAccountId: accountId,
+                      paymentCheckAt: new Date(at.getTime() + PAYMENT_CHECK_MS),
+                    }
+                  : { acceptBy: new Date(at.getTime() + settings.acceptTimeoutMinutes * MINUTE) }),
+                externalRef: input.externalRef ?? null,
+                idempotencyKey: key,
+                reviewToken: secret(),
+                createdAt: at,
+                items: {
+                  create: cart.lines.map((line, position) => ({
+                    position,
+                    itemId: line.itemId,
+                    name: line.name,
+                    quantity: line.quantity,
+                    unitPriceMinor: line.unitPriceMinor,
+                    lineTotalMinor: line.lineTotalMinor,
+                    options: line.options as unknown as Prisma.InputJsonValue,
+                    notes: input.items[position]?.notes ?? null,
+                  })),
+                },
+                history: {
+                  create: {
+                    toStatus: 'received',
+                    note: `Placed via ${intake.channel}`,
+                    actorKind: intake.actor.kind,
+                    actorId: intake.actor.id,
+                    actorName: intake.actor.name,
+                    createdAt: at,
+                  },
                 },
               },
-            },
-            include,
-          });
-          const dto = toOrder(order);
-          const emitted = [createdEvent(dto, reviewToken)];
-          let result = dto;
-          if (settings.autoAccept) {
-            const accepted = await applyTransition(
-              tx,
-              order,
-              'accepted',
-              SYSTEM,
-              'Accepted automatically',
-            );
-            result = accepted.order;
-            emitted.push(...accepted.events);
-          }
-          await addToOutbox(tx, emitted);
-          return result;
-        })
-        .catch(async (err: unknown) => {
-          // Two identical submissions raced: return the one that won.
-          if (key && err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-            const winner = await db.order.findUnique({
-              where: { organizationId_idempotencyKey: { organizationId, idempotencyKey: key } },
               include,
             });
-            if (winner) return { replayedOrder: toOrder(winner) };
-          }
-          throw err;
-        });
+            // The restaurant hears about it once it's paid.
+            if (payFirst) return { unpaid: order };
+            return { order: await deliverToRestaurant(tx, order, settings.autoAccept) };
+          })
+          .catch(async (err: unknown) => {
+            // Two identical submissions raced: return the one that won.
+            if (
+              key &&
+              err instanceof Prisma.PrismaClientKnownRequestError &&
+              err.code === 'P2002'
+            ) {
+              const winner = await db.order.findUnique({
+                where: { organizationId_idempotencyKey: { organizationId, idempotencyKey: key } },
+                include,
+              });
+              if (winner) return { winner };
+            }
+            throw err;
+          });
 
-      if ('replayedOrder' in created)
-        return { order: placed(created.replayedOrder), replayed: true };
-      await announce(created);
-      return { order: placed(created), replayed: false };
+      if ('winner' in created) return replay(created.winner);
+      if ('unpaid' in created) {
+        const paymentUrl = await paymentPage(created.unpaid);
+        return { order: placed(toOrder(created.unpaid), paymentUrl), replayed: false };
+      }
+      await announce(created.order);
+      return { order: placed(created.order), replayed: false };
     },
 
     async get(tenant: Tenant, id: string): Promise<OrderDetail> {
@@ -426,6 +735,7 @@ export function createOrdersService({
       const rows = await db.order.findMany({
         where: {
           customerId,
+          paymentStatus: { not: 'expired' },
           ...(cursor
             ? {
                 OR: [
@@ -485,6 +795,7 @@ export function createOrdersService({
       const q = query.q?.replace(/^#/, '');
       const where: Prisma.OrderWhereInput = {
         organizationId: tenant.organization.id,
+        ...REACHED_RESTAURANT,
         ...(query.branchId || only ? { branchId: query.branchId ?? only } : {}),
         ...(statuses ? { status: { in: statuses } } : {}),
         ...(query.channel

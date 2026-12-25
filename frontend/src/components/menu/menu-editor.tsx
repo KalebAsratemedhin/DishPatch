@@ -161,7 +161,8 @@ export function MenuEditor({ catalog, canEdit }: { catalog: Catalog; canEdit: bo
   const categoryIds = catalog.categories.map((c) => c.id);
 
   return (
-    <div className="grid gap-5">
+    // grid-cols-1: a long description is cut off instead of widening the page.
+    <div className="grid grid-cols-1 gap-5">
       {canEdit && (
         <div className="flex flex-wrap items-center gap-2">
           {pricing ? (
@@ -213,7 +214,7 @@ export function MenuEditor({ catalog, canEdit }: { catalog: Catalog; canEdit: bo
         items={catalog.categories}
         onReorder={commitCategories}
         disabled={!canEdit || pricing}
-        className="grid gap-5"
+        className="grid grid-cols-1 gap-5"
       >
         {(category, handle) => {
           const items = itemsBy.get(category.id) ?? [];

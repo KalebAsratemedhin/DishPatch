@@ -333,6 +333,10 @@ model Subscription {
   periodStart      DateTime           @map("period_start") @db.Timestamptz
   periodEnd        DateTime           @map("period_end") @db.Timestamptz
   stripeCustomerId String?            @unique @map("stripe_customer_id")
+  /// The restaurant's own (connected) Stripe account: customers' payments go there.
+  stripeAccountId  String?            @unique @map("stripe_account_id")
+  /// Whether Stripe lets that account take payments, as last seen.
+  accountReady     Boolean            @default(false) @map("account_ready")
   /// Stripe's payment method id; card numbers never reach us.
   paymentMethodId  String?            @map("payment_method_id")
   cardBrand        String?            @map("card_brand")

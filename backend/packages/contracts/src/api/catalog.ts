@@ -227,6 +227,15 @@ export interface PublicMenuCategory {
   items: PublicMenuItem[];
 }
 
+/** One of a restaurant's branches, to choose between on its page. */
+export interface PublicBranch {
+  branchId: string;
+  name: string;
+  address: { line1: string; city: string; postalCode: string | null; country: string };
+  acceptingOrders: boolean;
+  openNow: boolean;
+}
+
 /** A branch's menu as customer channels see it (no sign-in needed). */
 export interface PublicMenu {
   branchId: string;
@@ -247,6 +256,8 @@ export interface PublicMenu {
   currency: string;
   version: number;
   categories: PublicMenuCategory[];
+  /** Every branch of the restaurant by name, this one included; only this one while unlisted. */
+  branches: PublicBranch[];
 }
 
 export type CartProblemCode =
@@ -311,12 +322,15 @@ export type RestaurantSearchQuery = z.input<typeof restaurantSearchQuery>;
 
 /** One branch of a listed restaurant, as discovery shows it. */
 export interface PublicRestaurant {
+  /** The branch that suits the search best: the nearest, or else one that is open. */
   branchId: string;
   /** The organization: ratings and reviews are per restaurant. */
   restaurantId: string;
   /** The organization's name (the brand). */
   restaurantName: string;
   branchName: string;
+  /** How many branches the restaurant has in all; its page lists them. */
+  branchCount: number;
   address: { line1: string; city: string; postalCode: string | null; country: string };
   location: { lat: number; lng: number };
   /** Taking orders at all (not paused). */

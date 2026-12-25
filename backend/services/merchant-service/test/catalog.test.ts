@@ -494,6 +494,7 @@ describe.skipIf(!databaseUrl)('internal lookups for order-service (database)', (
       active: true,
       location: { lat: 51.5072, lng: -0.1276 },
       deliveryRadiusKm: 4,
+      stripeAccountId: null,
       // For couriers: where to collect, and who to call.
       address: expect.objectContaining({ line1: 'Mare Street 1', city: 'London', line2: null }),
       phone: null,
@@ -613,10 +614,10 @@ describe.skipIf(!databaseUrl)('restaurant discovery (database)', () => {
     const all = await search({});
     expect(all.map((r) => `${r.restaurantName} ${r.branchName}`)).toEqual([
       'Green Bowl Leeds Central',
+      // Once, by the branch that is open.
       'Luigi’s Pizzeria Soho',
-      // Closed now: after the open ones.
-      'Luigi’s Pizzeria Brixton',
     ]);
+    expect(all.map((r) => r.branchCount)).toEqual([1, 2]);
     expect(all[1]).toMatchObject({
       acceptingOrders: true,
       openNow: true,
@@ -628,19 +629,44 @@ describe.skipIf(!databaseUrl)('restaurant discovery (database)', () => {
     expect(await search({ openNow: 'true' })).toHaveLength(2);
 
     const byDish = await search({ q: 'diavola' });
-    expect(byDish.map((r) => r.branchName).sort()).toEqual(['Brixton', 'Soho']);
+    expect(byDish.map((r) => r.branchName)).toEqual(['Soho']);
+    // By a branch's name: that one, though the restaurant has more.
+    expect(await search({ q: 'brixton' })).toMatchObject([
+      { branchName: 'Brixton', branchCount: 2 },
+    ]);
     expect(byDish[0]!.dishes).toEqual(['Diavola']);
     expect(await search({ q: 'leeds' })).toHaveLength(1);
-    expect(await search({ q: 'luigi' })).toHaveLength(2);
+    expect(await search({ q: 'luigi' })).toHaveLength(1);
     // Unlisted restaurants stay out, even when a dish matches.
     expect(await search({ q: 'ramen' })).toHaveLength(0);
 
     // Near Oxford Circus: Soho is about 0.6 km away and delivers; Brixton about 6 km and doesn't.
     const near = await search({ lat: 51.5154, lng: -0.1419 });
-    expect(near.map((r) => r.branchName)).toEqual(['Soho', 'Brixton', 'Leeds Central']);
+    expect(near.map((r) => r.branchName)).toEqual(['Soho', 'Leeds Central']);
     expect(near[0]).toMatchObject({ deliversThere: true });
     expect(near[0]!.distanceKm).toBeLessThan(1);
     expect(near[1]).toMatchObject({ deliversThere: false });
+    // In Brixton, the same restaurant is shown by its other branch.
+    expect((await search({ lat: 51.462, lng: -0.115 }))[0]).toMatchObject({
+      branchName: 'Brixton',
+      deliversThere: true,
+    });
+
+    // Each branch's page lists them all, as they are now.
+    const menu = async (branchId: unknown) =>
+      (
+        await api()
+          .get(`/public/branches/${String(branchId)}/menu`)
+          .set(HEADERS.internalToken, token)
+          .expect(200)
+      ).body.branches as { branchId: string; name: string; openNow: boolean }[];
+    const pages = await menu(near[0]!.branchId);
+    expect(pages.map((b) => [b.name, b.openNow])).toEqual([
+      ['Brixton', false],
+      ['Soho', true],
+    ]);
+    expect(await menu(pages[0]!.branchId)).toEqual(pages);
+    expect(await menu(near[1]!.branchId)).toHaveLength(1);
   });
 
   it('shows the restaurant’s own picture, set by its owner', async () => {

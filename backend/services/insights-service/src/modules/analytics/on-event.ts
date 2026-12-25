@@ -99,7 +99,8 @@ export async function onEvent(
         channel: p.channel,
         fulfillment: p.fulfillment,
         currency: p.currency,
-        totalMinor: p.totalMinor,
+        // The restaurant's sales: the delivery fee isn't theirs.
+        totalMinor: p.subtotalMinor,
         ...withStatus(fact, p.status, at),
       }));
       return;

@@ -4,7 +4,7 @@ import type { Order } from '@dishpatch/contracts';
 import { Bike, MessageSquareText, ShoppingBag, Timer } from 'lucide-react';
 import { Badge } from '@dishpatch/ui/components/badge';
 import { formatMoney } from '@dishpatch/ui/lib/money';
-import { ago, channelLabel, clockTime, itemsSummary } from '@/lib/orders';
+import { ago, channelLabel, clockTime, itemsSummary, PAYMENT_LABELS } from '@/lib/orders';
 import { cn } from '@dishpatch/ui/lib/utils';
 import type { BoardArgs } from '@/store/api/orders-api';
 import { CourierLine } from './courier-line';
@@ -85,8 +85,13 @@ export function OrderCard({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
-        <span className="font-semibold tabular-nums">
+        <span className="flex items-center gap-2 font-semibold tabular-nums">
           {formatMoney(order.totalMinor, order.currency)}
+          {PAYMENT_LABELS[order.paymentStatus] && (
+            <Badge size="sm" variant={order.paymentStatus === 'paid' ? 'success' : 'neutral'}>
+              {PAYMENT_LABELS[order.paymentStatus]}
+            </Badge>
+          )}
         </span>
         {isNew && left !== null && (
           <span
