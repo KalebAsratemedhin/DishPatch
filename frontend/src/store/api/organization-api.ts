@@ -12,6 +12,7 @@ import type {
   ServiceHours,
   UpdateBranchBody,
   UpdateMemberBody,
+  UpdateOrganizationBody,
 } from '@dishpatch/contracts';
 import { HEADERS } from '@dishpatch/contracts';
 import { baseApi } from './base-api';
@@ -28,10 +29,7 @@ export const organizationApi = baseApi.injectEndpoints({
       query: (body) => ({ url: '/merchant/organizations', method: 'POST', body }),
       invalidatesTags: ['Organizations'],
     }),
-    updateOrganization: build.mutation<
-      Organization,
-      Partial<CreateOrganizationBody> & { listed?: boolean }
-    >({
+    updateOrganization: build.mutation<Organization, UpdateOrganizationBody>({
       query: (body) => ({ url: '/merchant/organizations/current', method: 'PATCH', body }),
       invalidatesTags: ['Organizations'],
     }),

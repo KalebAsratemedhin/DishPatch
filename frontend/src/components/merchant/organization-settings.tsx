@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { RoleGate } from '@/components/auth/guards';
 import { Field, FormError, invalid } from '@dishpatch/ui/components/field';
 import { FormSection, SubmitButton, useSavedFlash } from '@/components/forms/form-section';
+import { ImageUpload, type ImageValue } from '@/components/menu/image-upload';
 import { PageHeader } from '@/components/page-header';
 import { buttonVariants } from '@dishpatch/ui/components/button';
 import { Input } from '@dishpatch/ui/components/input';
@@ -41,6 +42,16 @@ export function OrganizationSettings() {
       setListing(false);
     }
   }
+
+  async function setCover(image: ImageValue | null) {
+    try {
+      await update({ coverPublicId: image?.publicId ?? null }).unwrap();
+      toast.success(image ? 'Picture saved' : 'Picture removed');
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  }
+  const cover = active!.cover;
   const dirty = name !== active!.name || phone !== (active!.phone ?? '');
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -111,6 +122,20 @@ export function OrganizationSettings() {
           title="Online ordering"
           description="Customers order from each branch’s own page. Listing also puts you on Dishpatch’s discover page and search."
         >
+          <div className="grid gap-3 rounded-2xl border p-4">
+            <div className="grid gap-0.5">
+              <h3 className="text-sm font-medium">Restaurant picture</h3>
+              <p className="text-sm text-muted-foreground">
+                Shown on your card in discover and search, and at the top of every branch’s ordering
+                page. A wide photo works best. Without one, your card shows a dish from your menu.
+              </p>
+            </div>
+            <ImageUpload
+              wide
+              value={cover && { publicId: cover.publicId, previewUrl: cover.url }}
+              onChange={(image) => void setCover(image)}
+            />
+          </div>
           <label className="flex cursor-pointer items-start gap-3 rounded-2xl border p-4">
             <Compass className="mt-0.5 size-4 text-muted-foreground" aria-hidden />
             <span className="grid flex-1 gap-0.5">

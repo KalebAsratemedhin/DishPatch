@@ -1,9 +1,9 @@
 import { idParam, parseQuery, requireCustomer, validateBody } from '@dishpatch/common';
 import {
+  customerReviewBody,
   linkReviewBody,
   restaurantRatingsQuery,
   restaurantReviewsQuery,
-  reviewBody,
 } from '@dishpatch/contracts';
 import { Router } from 'express';
 import type { ReviewsService } from './reviews.service.js';
@@ -11,7 +11,7 @@ import type { ReviewsService } from './reviews.service.js';
 /** Signed-in customers review their own orders. */
 export function customerReviewRoutes(reviews: ReviewsService) {
   const router = Router();
-  router.put('/customer/orders/:id/review', validateBody(reviewBody), async (req, res) => {
+  router.put('/customer/orders/:id/review', validateBody(customerReviewBody), async (req, res) => {
     const actor = requireCustomer(req);
     res.json(
       await reviews.review(

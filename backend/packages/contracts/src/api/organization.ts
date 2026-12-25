@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ORG_ROLES, type OrgRole } from '../auth.js';
+import type { MenuImage } from './catalog.js';
 import type { PlanId, SubscriptionStatus } from './billing.js';
 import { emailSchema } from './identity.js';
 
@@ -21,7 +22,10 @@ export type CreateOrganizationBody = z.input<typeof createOrganizationBody>;
 export const updateOrganizationBody = createOrganizationBody.partial().extend({
   /** Show the restaurant on the storefront's discover page and search. */
   listed: z.boolean().optional(),
+  /** A Cloudinary public id from an upload signed by /catalog/images/signature; null removes it. */
+  coverPublicId: z.string().min(1).max(255).nullable().optional(),
 });
+export type UpdateOrganizationBody = z.input<typeof updateOrganizationBody>;
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/, 'Use HH:MM');
 
@@ -108,6 +112,8 @@ export interface Organization {
   phone: string | null;
   /** Shown on the storefront's discover page and search. */
   listed: boolean;
+  /** The picture customers see on the storefront. */
+  cover: MenuImage | null;
   createdAt: string;
 }
 

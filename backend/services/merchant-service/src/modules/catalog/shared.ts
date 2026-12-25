@@ -10,9 +10,6 @@ export const eventMeta = (organizationId: string) => ({
   tenantId: organizationId,
 });
 
-/** Where an organization's uploads go; items may only use images from there. */
-export const imageFolder = (organizationId: string) => `dishpatch/menu/${organizationId}`;
-
 /** Moves the catalog to its next version (creating it on first use). */
 export async function nextVersion(tx: Tx, organizationId: string) {
   return tx.catalog.upsert({

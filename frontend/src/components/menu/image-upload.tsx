@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@dishpatch/ui/components/button';
 import { errorMessage } from '@dishpatch/ui/lib/api-error';
+import { cn } from '@dishpatch/ui/lib/utils';
 import { useSignImageUploadMutation } from '@/store/api/catalog-api';
 
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -19,11 +20,15 @@ export interface ImageValue {
 export function ImageUpload({
   value,
   onChange,
-  enabled,
+  enabled = true,
+  wide = false,
 }: {
   value: ImageValue | null;
   onChange: (value: ImageValue | null) => void;
-  enabled: boolean;
+  /** False when the server is known to have no image storage. */
+  enabled?: boolean;
+  /** A landscape preview, for pictures shown as a banner. */
+  wide?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -69,12 +74,15 @@ export function ImageUpload({
   }
 
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex flex-wrap items-center gap-4">
       <button
         type="button"
         onClick={() => input.current?.click()}
         disabled={uploading}
-        className="group relative flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-dashed bg-muted/40 text-muted-foreground transition-colors hover:border-primary hover:text-primary focus-visible:ring-4 focus-visible:ring-primary/20 focus-visible:outline-none"
+        className={cn(
+          'group relative flex shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-dashed bg-muted/40 text-muted-foreground transition-colors hover:border-primary hover:text-primary focus-visible:ring-4 focus-visible:ring-primary/20 focus-visible:outline-none',
+          wide ? 'aspect-video w-56' : 'size-24',
+        )}
         aria-label={value ? 'Replace photo' : 'Add a photo'}
       >
         {value ? (

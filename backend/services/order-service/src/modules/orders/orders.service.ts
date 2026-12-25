@@ -435,13 +435,20 @@ export function createOrdersService({
               }
             : {}),
         },
-        include: { items: true, history: true, review: { include: { dishes: true } } },
+        include: { items: true, history: true },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: query.limit + 1,
       });
       const page = rows.slice(0, query.limit);
+      const reviews = await db.review.findMany({
+        where: { customerId, organizationId: { in: page.map((o) => o.organizationId) } },
+        include: { dishes: true },
+      });
+      const reviewOf = new Map(reviews.map((r) => [r.organizationId, r]));
       return {
-        orders: page.map((order) => toCustomerOrder(order, now())),
+        orders: page.map((order) =>
+          toCustomerOrder(order, reviewOf.get(order.organizationId) ?? null, now()),
+        ),
         nextCursor: rows.length > query.limit ? encodeCursor(page.at(-1)!) : null,
       };
     },
@@ -450,10 +457,16 @@ export function createOrdersService({
     async getForCustomer(customerId: string, orderId: string): Promise<CustomerOrder> {
       const order = await db.order.findFirst({
         where: { id: orderId, customerId },
-        include: { items: true, history: true, review: { include: { dishes: true } } },
+        include: { items: true, history: true },
       });
       if (!order) throw new NotFoundError('Order not found');
-      return toCustomerOrder(order, now());
+      const review = await db.review.findUnique({
+        where: {
+          customerId_organizationId: { customerId, organizationId: order.organizationId },
+        },
+        include: { dishes: true },
+      });
+      return toCustomerOrder(order, review, now());
     },
 
     async list(tenant: Tenant, query: z.output<typeof listOrdersQuery>): Promise<OrderPage> {

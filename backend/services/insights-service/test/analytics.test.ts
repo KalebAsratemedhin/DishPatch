@@ -275,6 +275,24 @@ describe.skipIf(!databaseUrl)('analytics (database)', () => {
       );
     await receive(rated(5, 90), rated(2, 80));
     expect((await report()).totals).toMatchObject({ rating: 5, ratings: 1 });
+
+    // Changed from a later order: still one rating.
+    await receive(
+      ...delivered({ n: 2 }),
+      createEvent(
+        ratingSubmitted,
+        {
+          ...ordered({ n: 2 }).ref,
+          rating: 3,
+          courierRating: null,
+          ratedOrder: { orderId: ref.orderId, branchId: ref.branchId },
+          hasComment: false,
+          at: iso(100),
+        },
+        meta,
+      ),
+    );
+    expect((await report()).totals).toMatchObject({ rating: 3, ratings: 1 });
   });
 
   it('keeps currencies apart', async () => {

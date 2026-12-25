@@ -1,6 +1,6 @@
 'use client';
 
-import { reviewBody, type CustomerOrder } from '@dishpatch/contracts';
+import { customerReviewBody, type CustomerOrder } from '@dishpatch/contracts';
 import { Button } from '@dishpatch/ui/components/button';
 import { FormError } from '@dishpatch/ui/components/field';
 import { Textarea } from '@dishpatch/ui/components/textarea';
@@ -11,7 +11,10 @@ import { useState, type FormEvent } from 'react';
 import { useReviewOrderMutation } from '@/store';
 import { Stars, StarInput } from '@dishpatch/ui/components/stars';
 
-/** Rate the restaurant and each dish of a received order, or show (and change) the review. */
+/**
+ * Rate the restaurant and each dish of a received order, or show (and change) the review. There is
+ * one per restaurant, so a later order there shows the same one.
+ */
 export function ReviewPanel({ order }: { order: CustomerOrder }) {
   const [editing, setEditing] = useState(false);
   const review = order.review;
@@ -44,6 +47,21 @@ export function ReviewPanel({ order }: { order: CustomerOrder }) {
             ))}
           </ul>
         )}
+        {order.courier && (order.courier.rating || order.reviewable) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4 text-sm">
+            <span>
+              {order.courier.name}, your courier{' '}
+              <span className="text-muted-foreground">(not published)</span>
+            </span>
+            {order.courier.rating ? (
+              <Stars value={order.courier.rating} />
+            ) : (
+              <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                Rate {order.courier.name}
+              </Button>
+            )}
+          </div>
+        )}
       </section>
     );
   }
@@ -60,15 +78,17 @@ function ReviewForm({ order, onDone }: { order: CustomerOrder; onDone: () => voi
   const [dishRatings, setDishRatings] = useState<Record<string, number>>(() =>
     Object.fromEntries(order.review?.dishes.map((d) => [d.itemId, d.rating]) ?? []),
   );
+  const [courierRating, setCourierRating] = useState(order.courier?.rating ?? 0);
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
   const [thanks, setThanks] = useState(false);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    const result = validate(reviewBody, {
+    const result = validate(customerReviewBody, {
       rating,
       comment,
+      courierRating: courierRating || undefined,
       dishes: Object.entries(dishRatings).map(([itemId, value]) => ({ itemId, rating: value })),
     });
     setMissing(!rating);
@@ -95,7 +115,9 @@ function ReviewForm({ order, onDone }: { order: CustomerOrder; onDone: () => voi
           {order.review ? 'Change your review' : 'How was it?'}
         </h2>
         <p className="text-sm text-muted-foreground">
-          Your rating helps other people choose, and tells the kitchen what to keep doing.
+          {order.review
+            ? 'You have one review per restaurant. Saving replaces what you said before.'
+            : 'Your rating helps other people choose, and tells the kitchen what to keep doing.'}
         </p>
       </div>
       <FormError message={error} />
@@ -112,6 +134,19 @@ function ReviewForm({ order, onDone }: { order: CustomerOrder; onDone: () => voi
           invalid={missing}
         />
       </div>
+      {order.courier && (
+        <div className="grid gap-2">
+          <span className="text-sm font-medium">
+            {order.courier.name}, who brought it{' '}
+            <span className="font-normal text-muted-foreground">(optional, not published)</span>
+          </span>
+          <StarInput
+            label={`Rate ${order.courier.name}, your courier`}
+            value={courierRating}
+            onChange={setCourierRating}
+          />
+        </div>
+      )}
       {dishes.length > 0 && (
         <fieldset className="grid gap-1">
           <legend className="mb-2 text-sm font-medium">

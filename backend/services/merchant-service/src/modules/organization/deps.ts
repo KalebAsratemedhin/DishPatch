@@ -3,6 +3,7 @@ import type { Db } from '../../infra/db.js';
 import type { EventPublisher } from '../../infra/events.js';
 import type { Billing } from '../billing/index.js';
 import type { Geocoder } from '../../infra/geocoder.js';
+import type { ImageStore } from '../../infra/images.js';
 
 /** Drops the gateway's cached copy of a membership so a change applies at once. */
 export interface MembershipCache {
@@ -14,6 +15,7 @@ export interface OrganizationDeps {
   events: EventPublisher;
   geocoder: Geocoder;
   mailer: Mailer;
+  images: ImageStore;
   membershipCache: MembershipCache;
   logger: Logger;
   /** Frontend URL, for links in emails. */

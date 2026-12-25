@@ -50,14 +50,16 @@ enum OrgRole {
 }
 
 model Organization {
-  id          String   @id @default(uuid()) @db.Uuid
-  name        String
-  phone       String?
+  id            String   @id @default(uuid()) @db.Uuid
+  name          String
+  phone         String?
   /// Shown on the storefront's discover page and search. Off until the owner opts in.
-  listed      Boolean  @default(true)
-  createdById String   @map("created_by_id") @db.Uuid
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  listed        Boolean  @default(true)
+  /// The picture customers see on the storefront (a Cloudinary public id).
+  coverPublicId String?  @map("cover_public_id")
+  createdById   String   @map("created_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
   branches    Branch[]
   memberships Membership[]

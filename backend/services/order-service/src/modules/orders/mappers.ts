@@ -17,7 +17,7 @@ import type {
   OrderTransition,
   Review,
 } from '../../generated/prisma/client.js';
-import { isReviewable, toOrderReview } from '../reviews/reviews.js';
+import { courierFirstName, isReceived, isReviewable, toOrderReview } from '../reviews/reviews.js';
 
 export type OrderWithItems = Order & { items: OrderItem[] };
 
@@ -95,11 +95,13 @@ const WITH_REASON = new Set(['rejected', 'cancelled', 'failed']);
 export const toCustomerOrder = (
   order: OrderWithItems & {
     history: OrderTransition[];
-    review: (Review & { dishes: DishRating[] }) | null;
   },
+  /** Their review of the restaurant, from this order or another one. */
+  review: (Review & { dishes: DishRating[] }) | null,
   now = new Date(),
 ): CustomerOrder => {
   const dto = toOrder(order);
+  const courierName = courierFirstName(order);
   return {
     id: dto.id,
     number: dto.number,
@@ -128,7 +130,8 @@ export const toCustomerOrder = (
       (ACTIVE_ORDER_STATUSES as readonly string[]).includes(order.status)
         ? order.trackingToken
         : null,
-    review: order.review ? toOrderReview(order.review) : null,
+    review: review && isReceived(order) ? toOrderReview(review, order) : null,
     reviewable: isReviewable(order, now),
+    courier: courierName ? { name: courierName, rating: order.courierRating } : null,
   };
 };

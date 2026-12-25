@@ -238,6 +238,8 @@ export interface PublicMenu {
   location: GeoPoint;
   deliveryRadiusKm: number;
   phone: string | null;
+  /** The restaurant's picture, wide (1600×900); null when it has none. */
+  coverUrl: string | null;
   timezone: string;
   /** Taking orders at all (not paused). */
   acceptingOrders: boolean;
@@ -327,6 +329,7 @@ export interface PublicRestaurant {
   deliversThere: boolean | null;
   /** A few dishes: the ones that matched the search, otherwise the first on the menu. */
   dishes: string[];
+  /** The restaurant's picture, otherwise a dish from its menu. */
   image: MenuImage | null;
 }
 

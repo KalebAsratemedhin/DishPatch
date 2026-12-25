@@ -10,6 +10,8 @@ const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const ALLOWED: { method: string; path: RegExp; cookies?: true }[] = [
   { method: 'GET', path: /^\/merchant\/public\/restaurants$/ },
   { method: 'GET', path: new RegExp(`^/merchant/public/branches/${UUID}/menu$`, 'i') },
+  // Address search and pin-to-address on the delivery map.
+  { method: 'GET', path: /^\/merchant\/public\/geocoding\/(search|reverse)$/ },
   { method: 'POST', path: new RegExp(`^/order/public/branches/${UUID}/orders$`, 'i') },
   {
     method: 'POST',

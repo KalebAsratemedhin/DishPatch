@@ -185,11 +185,28 @@ function Storefront({ menu, refetch }: { menu: PublicMenu; refetch: () => void }
   return (
     <div className="flex flex-1 flex-col bg-background">
       <header className="relative overflow-hidden bg-espresso text-cream">
+        {menu.coverUrl ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element -- Cloudinary resizes it */}
+            <img src={menu.coverUrl} alt="" className="absolute inset-0 size-full object-cover" />
+            {/* Keeps the text readable on any picture. */}
+            <div
+              aria-hidden
+              className="absolute inset-0 bg-gradient-to-t from-espresso via-espresso/75 to-espresso/30"
+            />
+          </>
+        ) : (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -top-24 -right-24 size-96 rounded-full bg-[#e07a5c]/20 blur-3xl"
+          />
+        )}
         <div
-          aria-hidden
-          className="pointer-events-none absolute -top-24 -right-24 size-96 rounded-full bg-[#e07a5c]/20 blur-3xl"
-        />
-        <div className="relative mx-auto grid w-full max-w-6xl items-end gap-8 px-5 pt-10 pb-10 sm:px-8 lg:grid-cols-[1fr_auto]">
+          className={cn(
+            'relative mx-auto grid w-full max-w-6xl items-end gap-8 px-5 pt-10 pb-10 sm:px-8 lg:grid-cols-[1fr_auto]',
+            menu.coverUrl && 'pt-32 sm:pt-44',
+          )}
+        >
           <div className="min-w-0">
             <p className="flex flex-wrap items-center gap-2 text-sm">
               <OpenChip menu={menu} />
@@ -222,7 +239,7 @@ function Storefront({ menu, refetch }: { menu: PublicMenu; refetch: () => void }
               </span>
             </p>
           </div>
-          {photos.length >= 2 && (
+          {!menu.coverUrl && photos.length >= 2 && (
             <div aria-hidden className="hidden gap-2 lg:flex">
               {photos.slice(0, 3).map((url, i) => (
                 // eslint-disable-next-line @next/next/no-img-element -- Cloudinary resizes it

@@ -10,7 +10,7 @@ import type {
   RestaurantRatings,
   RestaurantReviews,
   RestaurantReviewsQuery,
-  ReviewBody,
+  CustomerReviewBody,
   CustomerOrder,
   CustomerOrderPage,
   CustomerProfile,
@@ -203,7 +203,7 @@ export const storefrontApi = createApi({
       }),
       providesTags: ['Reviews'],
     }),
-    reviewOrder: build.mutation<OrderReview, ReviewBody & { orderId: string }>({
+    reviewOrder: build.mutation<OrderReview, CustomerReviewBody & { orderId: string }>({
       query: ({ orderId, ...body }) => ({
         url: `/order/customer/orders/${orderId}/review`,
         method: 'PUT',

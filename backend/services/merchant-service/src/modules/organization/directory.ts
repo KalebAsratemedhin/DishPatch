@@ -8,6 +8,8 @@ export interface BranchInfo {
   organizationId: string;
   /** The restaurant's name (the organization). */
   organizationName: string;
+  /** The restaurant's picture, if it has one. */
+  coverPublicId: string | null;
   name: string;
   timezone: string;
   active: boolean;
@@ -41,7 +43,7 @@ export interface BranchDirectory {
 }
 
 type BranchRow = Parameters<typeof toBranch>[0] & {
-  organization: { name: string; phone: string | null };
+  organization: { name: string; phone: string | null; coverPublicId: string | null };
 };
 
 function info(branch: BranchRow): BranchInfo {
@@ -50,6 +52,7 @@ function info(branch: BranchRow): BranchInfo {
     id: dto.id,
     organizationId: dto.organizationId,
     organizationName: branch.organization.name,
+    coverPublicId: branch.organization.coverPublicId,
     name: dto.name,
     timezone: dto.timezone,
     active: dto.active,
@@ -93,7 +96,10 @@ export function createBranchDirectory(db: Db): BranchDirectory {
     async find(branchId) {
       const branch = await db.branch.findUnique({
         where: { id: branchId },
-        include: { serviceHours: true, organization: { select: { name: true, phone: true } } },
+        include: {
+          serviceHours: true,
+          organization: { select: { name: true, phone: true, coverPublicId: true } },
+        },
       });
       return branch ? info(branch) : null;
     },
@@ -114,7 +120,10 @@ export function createBranchDirectory(db: Db): BranchDirectory {
             ],
           }),
         },
-        include: { serviceHours: true, organization: { select: { name: true, phone: true } } },
+        include: {
+          serviceHours: true,
+          organization: { select: { name: true, phone: true, coverPublicId: true } },
+        },
         orderBy: [{ organization: { name: 'asc' } }, { name: 'asc' }],
         take,
       });

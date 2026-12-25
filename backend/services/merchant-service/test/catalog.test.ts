@@ -643,6 +643,64 @@ describe.skipIf(!databaseUrl)('restaurant discovery (database)', () => {
     expect(near[1]).toMatchObject({ deliversThere: false });
   });
 
+  it('shows the restaurant’s own picture, set by its owner', async () => {
+    const owner = user('Cover owner');
+    const org = await api().post('/organizations').set(as(owner)).send({ name: 'Cover Cafe' });
+    const orgId = org.body.id as string;
+    expect(org.body.cover).toBeNull();
+    const asOwner = as(owner, { id: orgId, role: 'org_owner' });
+    const branch = await api()
+      .post('/branches')
+      .set(asOwner)
+      .send({
+        name: 'Soho',
+        address: { line1: 'Soho Road 1', city: 'London', country: 'United Kingdom' },
+        deliveryRadiusKm: 3,
+        timezone: 'Europe/London',
+        serviceHours: everyDay,
+      })
+      .expect(201);
+    const category = await api()
+      .post('/catalog/categories')
+      .set(asOwner)
+      .send({ name: 'Mains' })
+      .expect(201);
+    const dish = `dishpatch/menu/${orgId}/dish`;
+    await api()
+      .post('/catalog/items')
+      .set(asOwner)
+      .send({
+        categoryId: category.body.id,
+        name: 'Toast',
+        priceMinor: 900,
+        prepTimeMinutes: 10,
+        imagePublicId: dish,
+      })
+      .expect(201);
+    const menu = async () =>
+      (await api().get(`/public/branches/${branch.body.id}/menu`).set(as(owner)).expect(200)).body;
+    const save = (coverPublicId: string | null, headers = asOwner) =>
+      api().patch('/organizations/current').set(headers).send({ coverPublicId });
+
+    // Without one: a dish's photo on the card, none on the page.
+    expect((await search({}))[0]).toMatchObject({ image: { publicId: dish } });
+    expect((await menu()).coverUrl).toBeNull();
+
+    const cover = `dishpatch/menu/${orgId}/front`;
+    await save('dishpatch/menu/someone-else/front').expect(400);
+    await save(cover, as(owner, { id: orgId, role: 'branch_manager' })).expect(403);
+    expect((await save(cover).expect(200)).body.cover.publicId).toBe(cover);
+    expect((await search({}))[0]).toMatchObject({ image: { publicId: cover } });
+    // The cached menu is dropped.
+    expect((await menu()).coverUrl).toContain(`w_1600,h_900,g_auto,f_auto,q_auto/${cover}`);
+    // Other changes keep it.
+    await api().patch('/organizations/current').set(asOwner).send({ phone: '123' }).expect(200);
+    expect((await menu()).coverUrl).toContain(cover);
+
+    expect((await save(null).expect(200)).body.cover).toBeNull();
+    expect((await menu()).coverUrl).toBeNull();
+  });
+
   it('checks the query', async () => {
     for (const query of [{ lat: 51.5 }, { limit: 500 }]) {
       await api()

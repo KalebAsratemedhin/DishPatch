@@ -17,6 +17,7 @@ import { DEFAULT_CURRENCY, schedule, toModifierGroup } from './mappers.js';
  */
 export interface BranchMenu {
   branch: BranchInfo;
+  coverUrl: string | null;
   currency: string;
   version: number;
   categories: BranchMenuCategory[];
@@ -72,6 +73,7 @@ export async function loadBranchMenu(
 
   return {
     branch,
+    coverUrl: branch.coverPublicId ? images.wideUrl(branch.coverPublicId) : null,
     currency: catalog?.currency ?? DEFAULT_CURRENCY,
     version: catalog?.version ?? 0,
     categories: categories.map((category) => ({
@@ -118,6 +120,7 @@ export function presentMenu(menu: BranchMenu, at: Date): PublicMenu {
     location: menu.branch.location,
     deliveryRadiusKm: menu.branch.deliveryRadiusKm,
     phone: menu.branch.phone,
+    coverUrl: menu.coverUrl,
     timezone: menu.branch.timezone,
     acceptingOrders: menu.branch.active,
     openNow: menu.branch.active && isWithin(menu.branch.serviceHours, now),

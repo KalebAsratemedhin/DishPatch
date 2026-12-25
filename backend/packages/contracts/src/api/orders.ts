@@ -310,10 +310,12 @@ export interface CustomerOrder {
   timeline: { status: OrderStatus; at: string; reason: string | null }[];
   /** Delivery orders under way: opens the live tracking page (/track/<token>). */
   trackingToken: string | null;
-  /** The customer's review of this order, if they left one. */
+  /** The customer's review of the restaurant (one, whichever order it was for), once received. */
   review: OrderReview | null;
   /** Whether it can be reviewed (or the review changed): delivered or collected. */
   reviewable: boolean;
+  /** The Dishpatch courier who brought it (first name), and the rating given; else null. */
+  courier: { name: string; rating: number | null } | null;
 }
 
 export interface CustomerOrderPage {
@@ -323,7 +325,8 @@ export interface CustomerOrderPage {
 
 // ---------------------------------------------------------------------------------------------
 // Reviews: a customer rates the restaurant (with an optional written review) and the dishes of an
-// order they received. One review per order; it can be changed later.
+// order they received. One review per restaurant (guests: per order); it can be changed later, from
+// any order there.
 // ---------------------------------------------------------------------------------------------
 
 const stars = z
@@ -349,6 +352,13 @@ export const reviewBody = z.object({
     }),
 });
 export type ReviewBody = z.input<typeof reviewBody>;
+
+/** A signed-in customer's review of an order they received. */
+export const customerReviewBody = reviewBody.safeExtend({
+  /** Of the courier who brought this order; left as it is when absent. Never shown publicly. */
+  courierRating: stars.optional(),
+});
+export type CustomerReviewBody = z.input<typeof customerReviewBody>;
 
 /** A review from the link in the "delivered" email: no account needed. */
 export const linkReviewBody = reviewBody.safeExtend({

@@ -23,7 +23,8 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { addToOutbox } from '../../infra/events.js';
 import type { CatalogDeps } from './deps.js';
 import { DEFAULT_CURRENCY, toCategory, toItem, toModifierGroup } from './mappers.js';
-import { eventMeta, forgetMenus, imageFolder, nextVersion, type Tx } from './shared.js';
+import { imageFolder } from '../../infra/images.js';
+import { eventMeta, forgetMenus, nextVersion, type Tx } from './shared.js';
 
 type CategoryInput = z.output<typeof categoryBody>;
 type UpdateCategoryInput = z.output<typeof updateCategoryBody>;

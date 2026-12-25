@@ -89,7 +89,7 @@ export function createDiscoveryService({
         })
         .slice(0, query.limit);
 
-      // A few dishes and a photo per restaurant, from its menu.
+      // A few dishes per restaurant, and a photo of one for those without a picture of their own.
       const shownOrgs = [...new Set(ranked.map((r) => r.branch.organizationId))];
       const menuDishes = await db.menuItem.findMany({
         where: { organizationId: { in: shownOrgs }, available: true },
@@ -112,7 +112,7 @@ export function createDiscoveryService({
         openNow: boolean;
       }): PublicRestaurant => {
         const { branch, distance } = r;
-        const image = photo.get(branch.organizationId);
+        const image = branch.coverPublicId ?? photo.get(branch.organizationId);
         return {
           branchId: branch.id,
           restaurantId: branch.organizationId,

@@ -118,6 +118,11 @@ export const ratingSubmitted = defineEvent(
     rating: z.number().int(),
     /** Of the courier who brought it, when given. */
     courierRating: z.number().int().nullable(),
+    /**
+     * The order the restaurant's rating counts for, when a customer changed their review from a
+     * later order (`courierRating` is always for `orderId`).
+     */
+    ratedOrder: z.object({ orderId: z.string(), branchId: z.string() }).nullish(),
     hasComment: z.boolean(),
     at: z.string(),
   }),

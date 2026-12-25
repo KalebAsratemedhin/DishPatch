@@ -2,13 +2,15 @@ import { createHash } from 'node:crypto';
 import { AppError } from '@dishpatch/common';
 import type { ImageUploadSignature, MenuImage } from '@dishpatch/contracts';
 
-/** Menu images: browsers upload straight to Cloudinary with a signature from us. */
+/** Menu and restaurant images: browsers upload straight to Cloudinary with a signature from us. */
 export interface ImageStore {
   readonly enabled: boolean;
   /** Signs one direct upload into `folder`. */
   signUpload(folder: string): ImageUploadSignature;
   /** Delivery URLs for an uploaded image (null when images are not configured). */
   urls(publicId: string): MenuImage | null;
+  /** A wide version for page headers (null when images are not configured). */
+  wideUrl(publicId: string): string | null;
 }
 
 export interface CloudinaryCredentials {
@@ -16,6 +18,9 @@ export interface CloudinaryCredentials {
   apiKey: string;
   apiSecret: string;
 }
+
+/** Where an organization's uploads go; only images from there may be used. */
+export const imageFolder = (organizationId: string) => `dishpatch/menu/${organizationId}`;
 
 /** Reads Cloudinary's standard `cloudinary://<api_key>:<api_secret>@<cloud_name>` URL. */
 export function parseCloudinaryUrl(value: string | undefined): CloudinaryCredentials | null {
@@ -64,6 +69,7 @@ export function createCloudinaryImages(
         throw new ImagesDisabledError();
       },
       urls: () => null,
+      wideUrl: () => null,
     };
   }
   const { cloudName, apiKey, apiSecret } = credentials;
@@ -86,5 +92,6 @@ export function createCloudinaryImages(
       url: deliver('c_fill,w_800,h_600,g_auto,f_auto,q_auto', publicId),
       thumbUrl: deliver('c_fill,w_160,h_160,g_auto,f_auto,q_auto', publicId),
     }),
+    wideUrl: (publicId) => deliver('c_fill,w_1600,h_900,g_auto,f_auto,q_auto', publicId),
   };
 }

@@ -13,14 +13,16 @@ import type {
   Organization,
   ServiceHours,
 } from '../../generated/prisma/client.js';
+import type { ImageStore } from '../../infra/images.js';
 
 export type BranchWithHours = Branch & { serviceHours: ServiceHours[] };
 
-export const toOrganization = (org: Organization): OrganizationDto => ({
+export const toOrganization = (org: Organization, images: ImageStore): OrganizationDto => ({
   id: org.id,
   name: org.name,
   phone: org.phone,
   listed: org.listed,
+  cover: org.coverPublicId ? images.urls(org.coverPublicId) : null,
   createdAt: org.createdAt.toISOString(),
 });
 

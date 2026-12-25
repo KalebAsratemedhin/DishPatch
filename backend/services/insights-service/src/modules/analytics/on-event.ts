@@ -184,7 +184,9 @@ export async function onEvent(
     }
     case ratingSubmitted.type: {
       const p = ratingSubmitted.payload.parse(event.payload);
-      await changeOrder(tx, p, (fact) => withRating(fact, p.rating, new Date(p.at)));
+      await changeOrder(tx, { ...p, ...p.ratedOrder }, (fact) =>
+        withRating(fact, p.rating, new Date(p.at)),
+      );
       return;
     }
     case shiftStarted.type: {

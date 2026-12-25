@@ -2,6 +2,7 @@ import { AppError, NotFoundError, ValidationError } from '@dishpatch/common';
 import {
   createEvent,
   ratingSubmitted,
+  type customerReviewBody,
   type linkReviewBody,
   type OrderReview,
   type PublicReview,
@@ -20,6 +21,7 @@ import { SERVICE } from '../../service.js';
 import {
   authorName,
   broughtByCourier,
+  courierFirstName,
   isReviewable,
   roundRating,
   toOrderReview,
@@ -45,10 +47,31 @@ type RatedOrder = Prisma.OrderGetPayload<{ include: typeof withItems }>;
 
 /** Customers' reviews of restaurants and dishes, and the ratings shown from them. */
 export function createReviewsService({ db, events, now = () => new Date() }: ReviewsDeps) {
-  /** Adds or replaces an order's review. `courierRating` undefined: leave it as it is. */
+  /**
+   * The review an order's customer already wrote: one per restaurant for customers with an
+   * account, whichever order it was for; one per order for guests.
+   */
+  const reviewKey = (order: {
+    id: string;
+    customerId: string | null;
+    organizationId: string;
+  }): Prisma.ReviewWhereUniqueInput =>
+    order.customerId
+      ? {
+          customerId_organizationId: {
+            customerId: order.customerId,
+            organizationId: order.organizationId,
+          },
+        }
+      : { orderId: order.id };
+
+  /**
+   * Adds the customer's review of the restaurant, or changes it: ratings of dishes that weren't on
+   * this order stay. `courierRating` undefined: leave it as it is.
+   */
   async function save(
     order: RatedOrder,
-    author: { customerId: string | null; name: string },
+    name: string,
     input: z.output<typeof reviewBody> & { courierRating?: number | null },
   ) {
     if (!isReviewable(order, now())) {
@@ -58,6 +81,9 @@ export function createReviewsService({ db, events, now = () => new Date() }: Rev
         'You can review an order once you’ve received it, for 30 days',
       );
     }
+    if (input.courierRating && !broughtByCourier(order)) {
+      throw new ValidationError(undefined, 'No courier brought this order');
+    }
     const names = new Map(order.items.map((item) => [item.itemId, item.name]));
     const unknown = input.dishes.find((dish) => !names.has(dish.itemId));
     if (unknown) throw new ValidationError(undefined, 'Rate only dishes from this order');
@@ -66,21 +92,27 @@ export function createReviewsService({ db, events, now = () => new Date() }: Rev
     const { rating, comment, courierRating } = input;
     const review = await db.$transaction(async (tx) => {
       const saved = await tx.review.upsert({
-        where: { orderId },
+        where: reviewKey(order),
         create: {
           orderId,
-          customerId: author.customerId,
+          customerId: order.customerId,
           organizationId: order.organizationId,
           branchId: order.branchId,
           branchName: order.branchName,
-          author: authorName(author.name),
+          author: authorName(name),
           rating,
           comment,
-          courierRating,
         },
-        update: { rating, comment, courierRating },
+        update: { rating, comment },
       });
-      await tx.dishRating.deleteMany({ where: { reviewId: saved.id } });
+      const rated = await tx.order.update({
+        where: { id: orderId },
+        data: { courierRating },
+        select: { courierRating: true },
+      });
+      await tx.dishRating.deleteMany({
+        where: { reviewId: saved.id, itemId: { in: [...names.keys()] } },
+      });
       await tx.dishRating.createMany({
         data: input.dishes.map((dish) => ({
           reviewId: saved.id,
@@ -99,7 +131,9 @@ export function createReviewsService({ db, events, now = () => new Date() }: Rev
             branchId: order.branchId,
             number: order.number,
             rating,
-            courierRating: saved.courierRating,
+            courierRating: rated.courierRating,
+            // Changed from a later order: the rating still counts once, for the first one.
+            ratedOrder: { orderId: saved.orderId, branchId: saved.branchId },
             hasComment: comment !== null,
             at: now().toISOString(),
           },
@@ -115,7 +149,7 @@ export function createReviewsService({ db, events, now = () => new Date() }: Rev
   async function byToken(token: string) {
     const order = await db.order.findUnique({
       where: { reviewToken: token },
-      include: { ...withItems, review: { include: { dishes: true } } },
+      include: withItems,
     });
     if (!order) throw new NotFoundError('This review link doesn’t work');
     return order;
@@ -123,6 +157,10 @@ export function createReviewsService({ db, events, now = () => new Date() }: Rev
 
   async function invitation(token: string): Promise<ReviewInvitation> {
     const order = await byToken(token);
+    const review = await db.review.findUnique({
+      where: reviewKey(order),
+      include: { dishes: true },
+    });
     return {
       orderNumber: order.number,
       restaurantName: order.restaurantName,
@@ -130,29 +168,29 @@ export function createReviewsService({ db, events, now = () => new Date() }: Rev
         itemId,
         name,
       })),
-      courierName: broughtByCourier(order) ? order.courierName!.split(/\s+/)[0]! : null,
-      author: order.review?.author ?? authorName(order.customerName),
-      review: order.review && {
-        ...toOrderReview(order.review),
-        courierRating: order.review.courierRating,
+      courierName: courierFirstName(order),
+      author: review?.author ?? authorName(order.customerName),
+      review: review && {
+        ...toOrderReview(review, order),
+        courierRating: order.courierRating,
       },
       reviewable: isReviewable(order, now()),
     };
   }
 
   return {
-    /** Adds or replaces the review of one of the customer's received orders. */
+    /** Adds or changes the customer's review of a restaurant, from an order they received. */
     async review(
       customer: { customerId: string; name: string },
       orderId: string,
-      input: z.output<typeof reviewBody>,
+      input: z.output<typeof customerReviewBody>,
     ): Promise<OrderReview> {
       const order = await db.order.findFirst({
         where: { id: orderId, customerId: customer.customerId },
         include: withItems,
       });
       if (!order) throw new NotFoundError('Order not found');
-      return toOrderReview(await save(order, customer, input));
+      return toOrderReview(await save(order, customer.name, input), order);
     },
 
     /** The page behind the review link in the customer's email. */
@@ -164,10 +202,7 @@ export function createReviewsService({ db, events, now = () => new Date() }: Rev
       input: z.output<typeof linkReviewBody>,
     ): Promise<ReviewInvitation> {
       const order = await byToken(token);
-      if (input.courierRating !== null && !broughtByCourier(order)) {
-        throw new ValidationError(undefined, 'No courier brought this order');
-      }
-      await save(order, { customerId: order.customerId, name: order.customerName }, input);
+      await save(order, order.customerName, input);
       return invitation(token);
     },
 
